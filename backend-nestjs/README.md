@@ -14,7 +14,7 @@ pnpm db:seed           # opcional: dados iniciais
 pnpm start:dev
 ```
 
-O ambiente é validado em `src/shared/config/env.ts`. `BETTER_AUTH_SECRET` precisa de pelo menos 32 caracteres (gere com `openssl rand -base64 48`). Sem `S3_KEY_ID`/`S3_KEY_SECRET`, o SDK usa a cadeia padrão AWS. `FRONTEND_URL` define a origem do CORS e a base dos links de e-mail. `INITIAL_*` só são exigidas pelo seed. Variáveis JWT legadas são opcionais e não usadas.
+O ambiente é validado em `src/shared/config/env.ts`. `BETTER_AUTH_SECRET` precisa de pelo menos 32 caracteres (gere com `openssl rand -base64 48`). Sem `S3_KEY_ID`/`S3_KEY_SECRET`, o SDK usa a cadeia padrão AWS. `FRONTEND_URL` define a origem do CORS e a base dos links de e-mail; `EXTRA_FRONTEND_ORIGINS` (opcional, separada por vírgulas) acrescenta origens aceitas pelo CORS e pelo Better Auth, como `http://localhost:3001`. `INITIAL_*` só são exigidas pelo seed. Variáveis JWT legadas são opcionais e não usadas.
 
 Em `http://localhost:5000`:
 

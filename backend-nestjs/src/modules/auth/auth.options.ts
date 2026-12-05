@@ -4,7 +4,7 @@ import type { BetterAuthOptions } from 'better-auth';
 import { APIError, createAuthMiddleware } from 'better-auth/api';
 import { openAPI, organization } from 'better-auth/plugins';
 import { organizationDetailsSchema } from '../organization/dto/organization-details.dto.js';
-import type { Environment } from '../../shared/config/env.js';
+import { frontendOrigins, type Environment } from '../../shared/config/env.js';
 import {
   EMAIL_VERIFICATION_TTL_SECONDS,
   PASSWORD_RESET_TTL_SECONDS,
@@ -41,7 +41,10 @@ export function createAuthOptions(
     baseURL: config.get('BETTER_AUTH_URL', { infer: true }),
     basePath: '/api/auth',
     secret: config.get('BETTER_AUTH_SECRET', { infer: true }),
-    trustedOrigins: [config.get('FRONTEND_URL', { infer: true })],
+    trustedOrigins: frontendOrigins({
+      FRONTEND_URL: config.get('FRONTEND_URL', { infer: true }),
+      EXTRA_FRONTEND_ORIGINS: config.get('EXTRA_FRONTEND_ORIGINS', { infer: true }),
+    }),
     emailAndPassword: {
       enabled: true,
       requireEmailVerification: true,

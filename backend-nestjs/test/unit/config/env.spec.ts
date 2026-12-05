@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { validateEnv } from '../../../src/shared/config/env.js';
+import { frontendOrigins, validateEnv } from '../../../src/shared/config/env.js';
 
 const valid = {
   DATABASE_URL: 'postgresql://postgres:postgres@localhost:5432/test',
@@ -36,6 +36,23 @@ describe('Configuração do ambiente', () => {
     expect(config.SMTP_REPLY_TO).toBe('support@example.com');
     expect(config.S3_KEY_ID).toBe('example-id');
     expect(validateEnv({ ...valid, S3_FORCE_PATH_STYLE: 'true' }).S3_FORCE_PATH_STYLE).toBe(true);
+  });
+
+  it('normaliza as origens extras do frontend', () => {
+    expect(validateEnv(valid).EXTRA_FRONTEND_ORIGINS).toEqual([]);
+    expect(validateEnv({ ...valid, EXTRA_FRONTEND_ORIGINS: '' }).EXTRA_FRONTEND_ORIGINS).toEqual(
+      [],
+    );
+    const config = validateEnv({
+      ...valid,
+      FRONTEND_URL: 'http://localhost:3000/',
+      EXTRA_FRONTEND_ORIGINS: ' http://localhost:3001/ , http://localhost:3000',
+    });
+    expect(config.EXTRA_FRONTEND_ORIGINS).toEqual([
+      'http://localhost:3001',
+      'http://localhost:3000',
+    ]);
+    expect(frontendOrigins(config)).toEqual(['http://localhost:3000', 'http://localhost:3001']);
   });
 
   it('aceita variáveis opcionais vazias e credenciais pela cadeia padrão AWS', () => {
@@ -88,6 +105,7 @@ describe('Configuração do ambiente', () => {
     { MAX_IMAGE_SIZE_BYTES: '-1' },
     { S3_FORCE_PATH_STYLE: 'yes' },
     { FRONTEND_URL: '*' },
+    { EXTRA_FRONTEND_ORIGINS: '*' },
     { S3_KEY_ID: 'example-id' },
     { S3_KEY_SECRET: 'example-secret' },
     { BETTER_AUTH_SECRET: undefined },

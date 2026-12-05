@@ -5,6 +5,20 @@ const optional = <T extends z.ZodType>(schema: T) =>
 const port = z.coerce.number().int().min(1).max(65535);
 const booleanString = z.enum(['true', 'false']).transform((value) => value === 'true');
 const httpUrl = z.url({ protocol: /^https?$/ });
+// Lista separada por vírgulas, normalizada para origens (protocolo, host e porta).
+const originList = z.preprocess(
+  (value) =>
+    typeof value === 'string'
+      ? value
+          .split(',')
+          .map((item) => item.trim())
+          .filter(Boolean)
+      : value,
+  z
+    .array(httpUrl)
+    .default([])
+    .transform((urls) => urls.map((url) => new URL(url).origin)),
+);
 
 export const initialSeedSchema = z.object({
   INITIAL_USER_NAME: z.string().trim().min(1),
@@ -32,6 +46,7 @@ export const envSchema = z
     NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
     PORT: port.default(5000),
     FRONTEND_URL: httpUrl.default('http://localhost:3000'),
+    EXTRA_FRONTEND_ORIGINS: originList,
     POSTGRES_USER: optional(z.string().min(1)),
     POSTGRES_PASSWORD: optional(z.string().min(1)),
     POSTGRES_DB: optional(z.string().min(1)),
@@ -85,6 +100,11 @@ export const envSchema = z
   });
 
 export type Environment = z.infer<typeof envSchema>;
+
+/** Origens aceitas pelo CORS e pelo Better Auth: `FRONTEND_URL` e as extras. */
+export function frontendOrigins(env: Pick<Environment, 'FRONTEND_URL' | 'EXTRA_FRONTEND_ORIGINS'>) {
+  return [...new Set([new URL(env.FRONTEND_URL).origin, ...env.EXTRA_FRONTEND_ORIGINS])];
+}
 
 export function validateEnv(config: Record<string, unknown>): Environment {
   const result = envSchema.safeParse(config);
