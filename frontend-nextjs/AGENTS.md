@@ -36,6 +36,12 @@ Complementa o [AGENTS.md da raiz](../AGENTS.md). Configuração, rotas e fluxos 
 - Saída da conta: reutilize `useLogout()` de `features/session/hooks/use-logout.ts`.
 - Toasts: `toastManager.add` de `components/ui/toast.tsx`, apenas em handlers ou efeitos, nunca durante a renderização.
 
+## Desempenho
+
+- Modais pesados abertos por interação são carregados sob demanda com `next/dynamic`, como `LazyUserSettingsDialog` e `LazyOrganizationSettingsDialog`. Para novos casos, combine `next/dynamic`, `Suspense` e `useOpenedOnce` (`hooks/use-opened-once.ts`).
+- Em `next/image`, informe `sizes` coerente com o tamanho exibido. Imagens estáticas grandes ficam em WebP, com resolução adequada ao uso.
+- Ao adicionar dependências de cliente, confira o impacto com `pnpm next analyze`.
+
 ## Padrões de interface
 
 - **Cabeçalho**: `components/page-header.tsx` (ícone, título, subtítulo e separador), inclusive nas telas de autenticação, exceto o login.
