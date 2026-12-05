@@ -1,0 +1,10 @@
+packages:
+  - backend-nestjs
+  - frontend-nextjs
+
+allowBuilds:
+  '@scarf/scarf': false
+  esbuild: true
+  msw: false
+  sharp: true
+  unrs-resolver: true

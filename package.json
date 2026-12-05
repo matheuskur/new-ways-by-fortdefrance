@@ -1,0 +1,15 @@
+{
+  "name": "new-ways-by-fortdefrance",
+  "private": true,
+  "packageManager": "pnpm@12.14.0",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "lint": "pnpm -r lint",
+    "typecheck": "pnpm -r --if-present typecheck",
+    "test": "pnpm -r test",
+    "build": "pnpm -r build",
+    "test:e2e": "pnpm -r test:e2e"
+  }
+}

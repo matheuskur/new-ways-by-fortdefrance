@@ -5,7 +5,7 @@ Next.js, React, TypeScript, Tailwind CSS, Shadcn, React Query e Better Auth (via
 ## Iniciar
 
 ```sh
-pnpm install
+pnpm install            # na raiz do repositório (workspace pnpm)
 cp .env.example .env
 pnpm dev
 ```

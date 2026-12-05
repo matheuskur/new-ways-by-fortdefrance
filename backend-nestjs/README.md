@@ -4,10 +4,10 @@ NestJS em TypeScript ESM/NodeNext, com PostgreSQL e Drizzle, validação Zod nat
 
 ## Iniciar
 
-Requisitos: Node.js 22+, pnpm, PostgreSQL 18+ (UUIDv7 nativo) e um bucket S3 privado (ou compatível com URLs assinadas).
+Requisitos: Node.js 22.18+, pnpm 12, PostgreSQL 18+ (UUIDv7 nativo) e um bucket S3 privado (ou compatível com URLs assinadas).
 
 ```sh
-pnpm install
+pnpm install           # na raiz do repositório (workspace pnpm)
 cp .env.example .env   # DATABASE_URL, S3_*, BETTER_AUTH_URL, BETTER_AUTH_SECRET, FRONTEND_URL, SMTP_*, INITIAL_*
 pnpm db:migrate        # confira o banco de destino antes
 pnpm db:seed           # opcional: dados iniciais
