@@ -8,23 +8,48 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 <!-- END:nextjs-agent-rules -->
 
+# Orientações para o frontend
+
+Complementa o [AGENTS.md da raiz](../AGENTS.md). Configuração, rotas e fluxos implementados estão no [README.md](README.md). Os blocos `nextjs-agent-*` são gerados pelo Next.js: preserve-os.
+
+## Comandos e validação
+
+- Valide com `pnpm lint`, `pnpm typecheck` e `pnpm build`, conforme o escopo. `pnpm test` roda os testes de `test/*.test.mjs`; `pnpm test:e2e` exige um build prévio.
+- Primitivas Shadcn: `pnpm dlx shadcn@latest add <componente>` (instala em `components/ui/`).
+
 ## Organização de pastas
 
-- `app/`: rotas e o que pertence a uma única rota. Arquivos internos da rota ficam em pastas privadas (`_components`, `_hooks`, `_services`); schemas e utilitários exclusivos podem ficar soltos na pasta da rota (por exemplo, `schemas.ts`, `calculator.ts`).
-- `features/<domínio>/`: código que conhece uma entidade (usuário, organização, taxas de cartão, sessão) e é usado por mais de uma rota ou pelo shell da aplicação, inclusive modais completos, como as configurações de usuário e de empresa. Cada domínio segue a mesma divisão interna: `components/`, `hooks/`, `services/`, `utils/` e `schemas.ts`, com um único arquivo de schemas por domínio.
+- `app/`: rotas e o que pertence a uma única rota. Arquivos internos ficam em pastas privadas (`_components`, `_hooks`, `_services`); schemas e utilitários exclusivos podem ficar soltos na pasta da rota (`schemas.ts`, `calculator.ts`). Grupos: `(auth)` para telas públicas e seleção de empresa, `(private)` para o sistema com sidebar.
+- `features/<domínio>/`: código que conhece uma entidade (usuário, organização, taxas de cartão, sessão) e é usado por mais de uma rota ou pelo shell, inclusive modais completos (configurações de usuário e de empresa). Divisão interna: `components/`, `hooks/`, `services/`, `utils/` e um único `schemas.ts`.
 - `components/ui/`: primitivas visuais (Shadcn e derivados), sem regra de domínio.
 - `components/layout/`: shell da área privada (sidebar, cabeçalho de navegação e abas).
-- `components/`: componentes reutilizáveis que não conhecem nenhuma entidade (`confirm-dialog`, `data-table`, `page-header`, `image-picker`...).
-- `hooks/` e `lib/`: hooks genéricos e infraestrutura transversal (cliente HTTP, ambiente, leitura de sessão, máscaras).
+- `components/`: componentes reutilizáveis sem entidade (`confirm-dialog`, `data-table`, `page-header`, `image-picker`...).
+- `hooks/` e `lib/`: hooks genéricos e infraestrutura transversal (cliente HTTP, ambiente, sessão, máscaras).
 - Quando um código de rota passar a ser usado por outra rota, mova-o para o `features/` correspondente em vez de importá-lo de `app/`.
 
-## Padrões do frontend
+## Dados, sessão e ambiente
 
-- Tabelas simples, sem filtros, paginação ou ordenação, usam diretamente `Table` e seus subcomponentes do Shadcn. Para tabelas que precisam desses recursos, use TanStack Table com `components/data-table.tsx` e defina as colunas no domínio correspondente.
-- Requisições autenticadas em Server Components usam `lib/api-server.ts`; no navegador, use `lib/api.ts`. Valide as respostas com os schemas do domínio.
-- Cabeçalhos de página usam `components/page-header.tsx`, com ícone, título, subtítulo e separador, inclusive nas telas de autenticação, exceto o login, que mantém seu cabeçalho próprio.
-- Todo o conteúdo de uma página, ou seja, tudo abaixo do separador do cabeçalho, fica dentro de um card grande ou de mais de um card que, juntos, ocupem a área restante da tela. Use `SectionCard` de `components/ui/section-card.tsx`, com ícone, título, descrição e ações no canto superior direito (prop `action`), e aplique `flex-1` nele. Mantenha `flex-1 flex-col` na cadeia de contêineres da página para que os cards preencham a altura disponível. As seções de modais usam o mesmo visual por meio de `DialogSection`, que reutiliza o `SectionCard`.
-- Todo botão que tenha somente ícone deve ter tooltip com a descrição da ação. Use `IconButton` de `components/ui/icon-button.tsx`, que aplica o `label` ao `aria-label` e, por padrão, ao tooltip. Em itens de lista, use `tooltip` com o verbo curto ("Editar") e mantenha o nome completo no `label` ("Editar Visa"), para que o texto visível esteja contido no nome acessível; em gatilhos de menus ou diálogos, passe o `IconButton` na prop `render`.
-- Modais que representam uma entidade existente (edição ou detalhes) exibem as datas de criação e da última edição com `EntityTimestamps` de `components/entity-timestamps.tsx`, logo antes do rodapé, dentro do grid do modal (o componente já reduz o espaçamento em relação aos vizinhos): "Criado em" no extremo esquerdo e "Editado em" no extremo direito, em texto pequeno e discreto, com o título em negrito e o valor em peso normal. Em modais de criação, omita as datas. A API deve expor `createdAt` e `updatedAt` em ISO 8601 nas respostas dessas entidades.
-- Modais de confirmação ou aviso (remoção, descarte de alterações, ação bloqueada) usam `ConfirmDialog` de `components/confirm-dialog.tsx`, baseado no `AlertDialog`: badge grande com o ícone destacado ao centro e, abaixo dele, título e descrição centralizados. A cor indica a gravidade: azul para informação (`tone="info"`, aplicado automaticamente aos avisos com `blockedReason`), amarelo para atenção (`tone="warning"`, como descartar alterações) e vermelho para exclusão ou ações sérias (`tone="destructive"`, o padrão). Ajustes visuais desse padrão ficam em `components/ui/alert-dialog.tsx`.
-- Formulários usam React Hook Form com schemas Zod. Prefira `register` nos inputs que expõem `ref`, `onChange` e `onBlur`; use `Controller` somente quando a API do componente exigir integração controlada, como `value/onValueChange`.
+- Server Components usam `lib/api-server.ts` (`serverGet`, sem cache); o navegador usa `lib/api.ts` (Axios pelo proxy `/backend/*`, com cookies). Valide as respostas com os schemas Zod do domínio.
+- React Query: separe o cache por usuário e, quando aplicável, por empresa.
+- Toda página privada chama `requireSession()` de `lib/auth-server.ts` antes de buscar dados ou renderizar; não dependa só do layout. Server Actions e Route Handlers fazem sua própria verificação. Esconder botões não autoriza uma operação: o backend revalida tudo.
+- Variáveis de ambiente passam por `lib/env.ts` (Zod, somente servidor); não leia `process.env` em outros lugares.
+- Saída da conta: reutilize `useLogout()` de `features/session/hooks/use-logout.ts`.
+- Toasts: `toastManager.add` de `components/ui/toast.tsx`, apenas em handlers ou efeitos, nunca durante a renderização.
+
+## Padrões de interface
+
+- **Cabeçalho**: `components/page-header.tsx` (ícone, título, subtítulo e separador), inclusive nas telas de autenticação, exceto o login.
+- **Conteúdo da página**: tudo abaixo do separador fica em um ou mais `SectionCard` (`components/ui/section-card.tsx`, com ícone, título, descrição e ações na prop `action`) que ocupam a área restante. Aplique `flex-1` no card e mantenha `flex-1 flex-col` na cadeia de contêineres. Em modais, use `DialogSection`, que reutiliza o `SectionCard`.
+- **Botões só com ícone**: `IconButton` (`components/ui/icon-button.tsx`), que aplica `label` ao `aria-label` e ao tooltip. Em itens de lista, `tooltip` com o verbo curto ("Editar") e `label` completo ("Editar Visa"); em gatilhos de menus ou diálogos, passe o `IconButton` na prop `render`.
+- **Tabelas**: sem filtros, paginação ou ordenação, use `Table` do Shadcn diretamente; com esses recursos, TanStack Table com `components/data-table.tsx` e colunas definidas no domínio.
+- **Datas em modais**: modais de entidade existente exibem `EntityTimestamps` (`components/entity-timestamps.tsx`) logo antes do rodapé, dentro do grid do modal. Omita em modais de criação.
+- **Confirmações e avisos**: `ConfirmDialog` (`components/confirm-dialog.tsx`, baseado no `AlertDialog`). Tom pela gravidade: `info` (azul, automático com `blockedReason`), `warning` (amarelo, como descartar alterações) e `destructive` (vermelho, padrão, para exclusões). Ajustes visuais ficam em `components/ui/alert-dialog.tsx`.
+- **Formulários**: React Hook Form com schemas Zod. Prefira `register` nos inputs que expõem `ref`, `onChange` e `onBlur`; use `Controller` só quando o componente exigir `value/onValueChange`.
+
+<!-- BEGIN:nextjs-agent-upgrade -->
+
+## Next.js upgrade reminders
+
+Upgrade reminders emitted by this project's installed Next.js CLI during `next dev` or `next build` are part of the `experimental.agentUpgrade` workflow. Follow these reminders' instructions while respecting user instructions declining upgrades.
+
+<!-- END:nextjs-agent-upgrade -->

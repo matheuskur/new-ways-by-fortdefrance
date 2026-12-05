@@ -1,0 +1,64 @@
+# Orientações para o backend
+
+Complementa o [AGENTS.md da raiz](../AGENTS.md). Configuração, rotas e fluxos implementados estão no [README.md](README.md).
+
+## Comandos e validação
+
+- Valide com `pnpm build`, `pnpm lint`, `pnpm test` e `pnpm test:e2e`, conforme o escopo.
+- Gere módulos, controllers e services com a CLI oficial do NestJS quando aplicável.
+- Banco: `pnpm db:generate` após alterar schemas. Confira o banco de destino antes de `pnpm db:migrate`; não aplique migrações destrutivas sem autorização explícita.
+- Better Auth: após mudar plugins ou opções, rode `pnpm auth:generate`, distribua as mudanças de `auth.generated.ts` nos grupos de schema, gere a migração Drizzle e valide com `pnpm auth:check`.
+- Seeds: ficam em `src/shared/database/seeds/` e são chamados em sequência por `src/seed.ts` (`pnpm db:seed`). Não os registre na API.
+
+## Arquitetura e código
+
+- Mantenha `type: module` e resolução `NodeNext`: extensão `.js` em imports relativos e `import type` para tipos.
+- Funcionalidades em `src/modules/<domínio>/`, com controller, service, repository e DTOs. Infraestrutura reutilizável em `src/shared/`.
+- Repositories tratam persistência via `DatabaseService`; regras de domínio ficam nos services.
+- Schemas Zod com tipos derivados por `z.infer`. Use o Standard Schema nativo do NestJS em parâmetros, corpo e query, com `StandardSchemaValidationPipe` global.
+- OpenAPI gerado pelo Swagger a partir dos schemas de validação. Mantenha Scalar em `/docs`, Swagger UI em `/swagger` e o documento em `/openapi.json`.
+- Respostas de entidades editáveis incluem `createdAt` e `updatedAt` em ISO 8601, convertidos no mapper a partir das colunas de auditoria.
+
+## Ambiente
+
+- Validação e tipagem do ambiente somente em `src/shared/config/env.ts`, aplicadas no `ConfigModule.forRoot`. Consuma por `ConfigService<Environment, true>` com `infer: true`; não leia `process.env` no restante da aplicação.
+- Preserve os nomes existentes (`S3_REGION`, `S3_KEY_ID`, `S3_KEY_SECRET`, `FRONTEND_URL`, `SMTP_*`, `BETTER_AUTH_*`, `INITIAL_*`). Normalize opcionais vazias para `undefined`.
+- `S3_KEY_ID` e `S3_KEY_SECRET` são informadas juntas; sem elas, use a cadeia padrão AWS.
+- Atualize `.env.example` a cada variável nova ou alterada, sem credenciais reais.
+
+## Banco de dados (Drizzle)
+
+- Schemas por domínio em `src/shared/database/schemas/` (`auth`, `organization`, `storage`, `user-images`, `taxes`...), exportados em `schemas/index.ts`. Novas tabelas, enums e relações vão para o grupo do domínio; relações entre grupos ficam em `relations.ts`.
+- Configuração em `drizzle.config.ts`; migrações em `drizzle/`, com SQL e metadados versionados.
+- Modele as restrições pelo fluxo atual; não preserve campos ou nulabilidade apenas por compatibilidade com registros antigos.
+
+## Autenticação e multiempresa
+
+- Better Auth com adaptador Drizzle e plugin Organization. Preserve as rotas nativas em `/api/auth/*`; não duplique fluxos de senha, sessão, membros, papéis ou convites em controllers próprios.
+- Crie a aplicação com `bodyParser: false` e configure HTTP com `setupHttp`: o handler Better Auth é registrado antes dos parsers JSON/urlencoded. Preserve CORS com credenciais e origem explícita, e as verificações de origem/CSRF do Better Auth.
+- `BETTER_AUTH_URL` e `BETTER_AUTH_SECRET` (mínimo 32 caracteres) são validados no ConfigModule. Não use o JWT legado para validar sessões.
+- Não há guard global: proteja controllers privados com `AuthGuard` e obtenha a sessão pelo decorator `Session`. Reutilize os tipos inferidos do Better Auth.
+- Operações por empresa: chame `OrganizationAccessService.requireActiveOrganization(session)` no service antes de acessar dados. O vínculo é consultado no banco a cada operação; não confie apenas em `activeOrganizationId` nem aceite a empresa no DTO.
+- Repositories recebem o `organizationId` validado e o aplicam na criação e nos filtros de leitura, atualização e exclusão. Verifique papéis quando a operação exigir (por exemplo, owner/admin para editar).
+
+## Imagens (S3 com URLs pré-assinadas)
+
+- Upload e leitura vão direto ao S3 por URLs pré-assinadas. Nunca receba arquivos, multipart, buffers ou streams nas rotas.
+- A solicitação de upload recebe apenas `key` (prefixo no S3); não exija filename, contentType, size ou checksum.
+- O PostgreSQL gera o ID com `DEFAULT uuidv7()` e a chave completa como coluna calculada. Insira o registro `pending` com todos os dados em uma única instrução antes de assinar a URL; não gere o UUID na aplicação. Preserve pendências se a assinatura falhar.
+- Assine PUT com `If-None-Match: *` quando `S3_USE_CONDITIONAL_UPLOAD=true`. Na confirmação, valide tipo e tamanho via `HeadObject`, persista os metadados e só então marque `ready` e libere leitura.
+- Tipo e tamanho só podem ser nulos em `pending`; mantenha as CHECK constraints de metadados em `ready` e tamanho positivo.
+- Fotos pessoais: módulo independente `src/modules/user-images/`, tabela `user_images`, chave `user-image/<userId>/<UUID>`, `key` aceita somente `user-image`. Exigem sessão, sem organização; todas as operações e a limpeza se limitam ao usuário da sessão.
+- Imagens de empresa: módulo `images`, prefixos em `src/shared/storage/image-keys.ts` (nenhum habilitado até seus domínios existirem), chave com organização, prefixo e UUID; exigem vínculo atual com a organização ativa.
+- Bucket privado, URLs com validade limitada. Não persista nem registre URLs assinadas.
+
+## E-mail
+
+- Use o `EmailModule` de `src/shared/email/` (Nodemailer via SMTP): importe o módulo e injete `EmailService`. Não crie rotas genéricas de envio nem outros clientes. E-mails de autenticação ficam no `AuthEmailsService`.
+- `SMTP_HOST`, `SMTP_USER`, `SMTP_PASSWORD` e `SMTP_FROM` são configurados juntos. TLS direto com `SMTP_SECURE=true`, STARTTLS obrigatório com `false`; não desabilite a validação de certificados. Encerre o transporte no desligamento.
+- Nunca registre credenciais, destinatários, tokens, links, conteúdo ou respostas brutas do provedor.
+
+## Testes
+
+- Todos os testes ficam em `test/`, nunca em `src/`: unitários em `test/unit/<módulo>/`, HTTP/e2e em `test/e2e/`.
+- Testes unitários e HTTP simulam banco, S3 e transporte SMTP. Testes de integração reais devem declarar suas dependências externas.
