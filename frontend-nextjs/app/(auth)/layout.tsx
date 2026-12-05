@@ -37,10 +37,13 @@ function CompanyIdentity({ name }: { name: string }) {
         height={1000}
         className="h-auto w-12 shrink-0 sm:w-20"
       />
-      <img
+      <Image
         src="/brand/business-text.svg"
-        alt="Não foi possível carregar a empresa"
-        className="w-44 min-w-0 sm:w-72"
+        loading="eager"
+        alt="Fort de France — Diagnóstico Inteligente"
+        width={683}
+        height={167}
+        className="h-auto w-44 min-w-0 sm:w-72"
       />
     </div>
   )

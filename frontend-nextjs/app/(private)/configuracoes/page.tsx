@@ -1,7 +1,9 @@
 import { Settings } from "lucide-react"
 import { PageHeader } from "@/components/page-header"
+import { requireSession } from "@/lib/auth-server"
 
-export default function GeneralSettingsPage() {
+export default async function GeneralSettingsPage() {
+  await requireSession()
   return (
     <div
       id="settings-general-panel"

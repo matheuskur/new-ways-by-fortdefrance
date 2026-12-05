@@ -1,23 +1,31 @@
+import Image from "next/image"
 import { cn } from "cn"
 
 type BrandProps = {
   className?: string
-  compact?: boolean
   variant?: "logo" | "text" | "complete"
 }
 
-export function BusinessBrand({
-  className,
-  compact = false,
-  variant = "complete",
-}: BrandProps) {
+export function BusinessBrand({ className, variant = "complete" }: BrandProps) {
   return (
     <div className={cn("flex items-center", className)}>
-      {variant != "text" && (
-        <img src={"/brand/logo-128.png"} className="w-12" />
+      {variant !== "text" && (
+        <Image
+          src="/brand/logo-128.png"
+          alt=""
+          width={128}
+          height={128}
+          className="h-auto w-12"
+        />
       )}
-      {variant != "logo" && (
-        <img src={"/brand/business-text.svg"} className="w-56" />
+      {variant !== "logo" && (
+        <Image
+          src="/brand/business-text.svg"
+          alt="Fort de France — Diagnóstico Inteligente"
+          width={683}
+          height={167}
+          className="h-auto w-56"
+        />
       )}
     </div>
   )

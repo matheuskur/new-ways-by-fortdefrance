@@ -2,7 +2,7 @@
 
 import { usePathname, useRouter } from "next/navigation"
 import { Tabs, TabsList, TabsTab } from "@/components/ui/tabs"
-import { resolveHeaderTabs } from "@/lib/header-tabs"
+import { resolveHeaderTabs } from "@/components/layout/header-tabs-config"
 import { markTabNavigation, tabTransitionTypes } from "@/lib/tab-navigation"
 
 export function HeaderTabs() {
