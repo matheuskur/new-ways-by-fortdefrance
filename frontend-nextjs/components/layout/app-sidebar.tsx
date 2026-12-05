@@ -21,7 +21,7 @@ import { Brand } from "@/components/brand/brand"
 import { BusinessBrand } from "@/components/brand/business-brand"
 import { SidebarDailyIndicators } from "@/components/layout/sidebar-daily-indicators"
 import { IconButton } from "@/components/ui/icon-button"
-import { UserSettingsDialog } from "@/features/user/components/user-settings-dialog"
+import { LazyUserSettingsDialog } from "@/features/user/components/lazy-user-settings-dialog"
 import {
   Tooltip,
   TooltipContent,
@@ -281,7 +281,7 @@ function UserDropdown({ user }: { user: AuthSession["user"] }) {
           </DropdownMenuGroup>
         </DropdownMenuContent>
       </DropdownMenu>
-      <UserSettingsDialog
+      <LazyUserSettingsDialog
         user={user}
         open={settingsOpen}
         onOpenChange={setSettingsOpen}

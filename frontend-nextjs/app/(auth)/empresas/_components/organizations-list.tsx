@@ -20,7 +20,7 @@ import {
   canManageOrganization,
   type Organization,
 } from "@/features/organization/schemas"
-import { OrganizationSettingsDialog } from "@/features/organization/components/organization-settings-dialog"
+import { LazyOrganizationSettingsDialog } from "@/features/organization/components/lazy-organization-settings-dialog"
 
 const roleBadges = [
   {
@@ -221,7 +221,7 @@ export function OrganizationsList({
         </div>
       </SectionCard>
       {managed && (
-        <OrganizationSettingsDialog
+        <LazyOrganizationSettingsDialog
           key={managed.id}
           organization={managed}
           userId={userId}

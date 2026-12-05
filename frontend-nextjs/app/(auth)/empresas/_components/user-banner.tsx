@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button"
 import { IconButton } from "@/components/ui/icon-button"
 import { useLogoutAction } from "@/features/session/hooks/use-logout"
 import type { AuthSession } from "@/lib/session"
-import { UserSettingsDialog } from "@/features/user/components/user-settings-dialog"
+import { LazyUserSettingsDialog } from "@/features/user/components/lazy-user-settings-dialog"
 
 export function UserBanner({ user }: { user: AuthSession["user"] }) {
   const { logout, disabled } = useLogoutAction()
@@ -59,7 +59,7 @@ export function UserBanner({ user }: { user: AuthSession["user"] }) {
           </Button>
         </div>
       </div>
-      <UserSettingsDialog
+      <LazyUserSettingsDialog
         user={user}
         open={settingsOpen}
         onOpenChange={setSettingsOpen}

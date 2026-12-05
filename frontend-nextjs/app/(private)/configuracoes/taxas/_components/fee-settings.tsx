@@ -1,6 +1,7 @@
 "use client"
 
-import { useState } from "react"
+import { Suspense, useState } from "react"
+import dynamic from "next/dynamic"
 import { CreditCard, Plus, Store, Trash2 } from "lucide-react"
 import { ConfirmDialog } from "@/components/confirm-dialog"
 import { PageHeader } from "@/components/page-header"
@@ -12,9 +13,13 @@ import type { FeeProvider } from "../schemas"
 import { ProviderCard } from "./provider-card"
 import { SettingsOverview } from "./settings-overview"
 import { providerBrands } from "../summary"
-import { ProviderDialog } from "./provider-dialog"
 
 type Editing = { providerId?: string }
+
+// O modal (formulários e ordenação por arraste) só é carregado ao abrir.
+const ProviderDialog = dynamic(() =>
+  import("./provider-dialog").then((mod) => mod.ProviderDialog)
+)
 
 export function FeeSettings({
   userId,
@@ -118,16 +123,18 @@ export function FeeSettings({
         )}
       </SectionCard>
       {settings && editing && (
-        <ProviderDialog
-          open={dialogOpen}
-          providerId={editing.providerId}
-          settings={settings}
-          canEdit={canEdit}
-          mutations={mutations}
-          onProviderCreated={(providerId) => setEditing({ providerId })}
-          onClose={() => setDialogOpen(false)}
-          onClosed={() => setEditing(null)}
-        />
+        <Suspense fallback={null}>
+          <ProviderDialog
+            open={dialogOpen}
+            providerId={editing.providerId}
+            settings={settings}
+            canEdit={canEdit}
+            mutations={mutations}
+            onProviderCreated={(providerId) => setEditing({ providerId })}
+            onClose={() => setDialogOpen(false)}
+            onClosed={() => setEditing(null)}
+          />
+        </Suspense>
       )}
       <ConfirmDialog
         open={removing !== null}
