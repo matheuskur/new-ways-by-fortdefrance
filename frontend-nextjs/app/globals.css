@@ -237,7 +237,7 @@ html[data-dragging-group] * {
  * Cartão das telas de autenticação: ao navegar entre login, cadastro e
  * recuperação de senha, cartão e lateral interpolam largura e altura. Os
  * retratos deles contêm só fundos e bordas, então podem esticar; marca, logo e
- * marca d'água deslizam e o formulário troca com esmaecimento.
+ * grafismo decorativo deslizam e o formulário troca com esmaecimento.
  */
 ::view-transition-group(.auth-shell),
 ::view-transition-group(.auth-shell-panel),

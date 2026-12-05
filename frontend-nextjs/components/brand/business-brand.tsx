@@ -15,6 +15,7 @@ export function BusinessBrand({ className, variant = "complete" }: BrandProps) {
           alt=""
           width={128}
           height={128}
+          sizes="48px"
           className="h-auto w-12"
         />
       )}

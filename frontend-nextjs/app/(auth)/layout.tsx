@@ -2,14 +2,15 @@ import Image from "next/image"
 import type { CSSProperties, ReactNode } from "react"
 import { AuthShellTransition } from "@/components/auth-shell-transition"
 import { Brand } from "@/components/brand/brand"
+import { DashboardMotif } from "@/components/brand/dashboard-motif"
 import { Card } from "@/components/ui/card"
 
 /**
  * Nome próprio na View Transition do shell. Os retratos do cartão e da lateral
- * contêm só fundos e bordas, que esticam até o novo tamanho; marca, logo e marca
- * d'água deslizam (`auth-shell-part`) e o formulário troca com esmaecimento
- * (`auth-shell-content`). `nearest` aninha cada parte no grupo do elemento pai,
- * que a recorta: a marca d'água nunca sai da lateral. Estilos em globals.css.
+ * contêm só fundos e bordas, que esticam até o novo tamanho; marca, logo e
+ * grafismo decorativo deslizam (`auth-shell-part`) e o formulário troca com
+ * esmaecimento (`auth-shell-content`). `nearest` aninha cada parte no grupo do elemento pai,
+ * que a recorta. Estilos em globals.css.
  */
 function transitionName(
   name: string,
@@ -35,6 +36,7 @@ function CompanyIdentity({ name }: { name: string }) {
         alt=""
         width={1000}
         height={1000}
+        sizes="(min-width: 40rem) 80px, 48px"
         className="h-auto w-12 shrink-0 sm:w-20"
       />
       <Image
@@ -49,21 +51,6 @@ function CompanyIdentity({ name }: { name: string }) {
   )
 }
 
-function BrandWatermark({ name }: { name: string }) {
-  return (
-    <Image
-      style={transitionName(name)}
-      src="/brand/logo.png"
-      loading="eager"
-      alt=""
-      aria-hidden="true"
-      width={1000}
-      height={1000}
-      className="pointer-events-none absolute right-0 bottom-0 h-auto w-[27.6rem] translate-x-[42.55%] translate-y-[42.55%] opacity-[0.06]"
-    />
-  )
-}
-
 export default function AuthLayout({
   children,
 }: Readonly<{ children: ReactNode }>) {
@@ -71,14 +58,14 @@ export default function AuthLayout({
     <main className="relative isolate flex min-h-dvh items-center justify-center overflow-hidden bg-muted p-5 sm:p-10">
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute -inset-4 -z-10 bg-[url('/login-background.png')] bg-cover bg-center blur-md"
+        className="pointer-events-none absolute -inset-4 -z-10 bg-[url('/login-background.webp')] bg-cover bg-center blur-md"
       />
       <div
         aria-hidden="true"
         className="pointer-events-none absolute inset-0 -z-10 bg-foreground/20"
       />
       <AuthShellTransition>
-        <Card className="group/auth-shell grid w-full max-w-5xl gap-0 rounded-3xl border p-0 has-data-[auth-shell=wide]:max-w-384 lg:min-h-155 lg:grid-cols-2 lg:has-data-[auth-shell=compact]:min-h-0 lg:has-data-[auth-shell=wide]:min-h-0 lg:has-data-[auth-shell=wide]:grid-cols-[32rem_minmax(0,1fr)]">
+        <Card className="group/auth-shell grid w-full max-w-5xl gap-0 rounded-3xl border p-0 has-data-[auth-shell=wide]:max-w-384 lg:min-h-155 lg:grid-cols-2 lg:has-data-[auth-shell=compact]:min-h-145 lg:has-data-[auth-shell=wide]:min-h-0 lg:has-data-[auth-shell=wide]:grid-cols-[32rem_minmax(0,1fr)]">
           <aside
             style={transitionName("auth-aside", "auth-shell-panel")}
             className="relative flex flex-col justify-between gap-12 overflow-hidden border-b bg-muted p-8 text-center sm:p-12 lg:min-h-96 lg:border-r lg:border-b-0 lg:text-left"
@@ -95,7 +82,10 @@ export default function AuthLayout({
             </div>
             <div className="hidden lg:block">
               <CompanyIdentity name="auth-company-aside" />
-              <BrandWatermark name="auth-watermark-aside" />
+              <DashboardMotif
+                style={transitionName("auth-dashboard-aside")}
+                className="absolute top-[55%] left-1/2 w-[26rem] -translate-x-1/2 -translate-y-1/2"
+              />
             </div>
           </aside>
           <section
@@ -109,7 +99,6 @@ export default function AuthLayout({
             className="relative overflow-hidden border-t bg-muted p-8 text-center sm:p-12 lg:hidden"
           >
             <CompanyIdentity name="auth-company-footer" />
-            <BrandWatermark name="auth-watermark-footer" />
           </footer>
         </Card>
       </AuthShellTransition>
