@@ -22,10 +22,11 @@ Os `README.md` de cada subprojeto descrevem configuração, rotas e fluxos imple
 
 ## Regras gerais
 
-- Use pnpm e execute os comandos dentro do subprojeto. Confira os scripts do `package.json` antes de executá-los.
+- O repositório é um workspace pnpm (`pnpm-workspace.yaml` na raiz, com `backend-nestjs` e `frontend-nextjs`). Instale as dependências com `pnpm install` na raiz.
+- Execute os comandos de um subprojeto dentro do diretório dele ou com `pnpm --filter <subprojeto> <script>`. Na raiz, `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build` e `pnpm test:e2e` rodam nos dois. Confira os scripts do `package.json` antes de executá-los.
 - Preserve alterações existentes do usuário e mantenha cada mudança dentro do escopo solicitado.
 - Não versione segredos, `.env`, dependências instaladas ou artefatos gerados. Ao adicionar ou alterar variáveis, atualize o `.env.example` do subprojeto, com valores de exemplo.
-- Ao alterar dependências, atualize o `pnpm-lock.yaml` do subprojeto.
+- Há um único `pnpm-lock.yaml`, na raiz. Adicione dependências com `pnpm --filter <subprojeto> add <pacote>` e versione o lockfile atualizado. Configurações do pnpm, como `allowBuilds`, ficam no `pnpm-workspace.yaml` da raiz.
 - Entidades editáveis no frontend têm `createdAt` e `updatedAt` em ISO 8601 nas respostas da API (o backend converte no mapper; o frontend exibe com `EntityTimestamps`).
 - Execute as verificações indicadas no `AGENTS.md` do subprojeto e informe o resultado e as limitações.
 

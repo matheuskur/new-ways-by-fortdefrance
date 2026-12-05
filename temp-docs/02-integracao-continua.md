@@ -1,6 +1,6 @@
 # 02 — Integração contínua (GitHub Actions)
 
-**Prioridade:** alta · **Esforço:** pequeno (meio dia) · **Depende de:** 01 (para o lint passar sem avisos)
+**Prioridade:** alta · **Esforço:** pequeno (meio dia) · **Depende de:** 01 e 05 (concluídos)
 
 ## Problema
 
@@ -8,13 +8,12 @@ Não há pipeline. A qualidade depende de alguém lembrar de rodar lint, typeche
 
 ## Tarefas
 
-- [ ] Adicionar `"packageManager": "pnpm@12.14.0"` ao `frontend-nextjs/package.json`, igual ao backend, para fixar a versão do pnpm no CI.
 - [ ] Criar `.github/workflows/ci.yml`:
   - Gatilhos: `pull_request` e `push` em `develop`.
   - Filtro por caminho (`paths`) para rodar só o job do subprojeto alterado; a mudança no próprio workflow roda os dois.
   - `concurrency` por branch, cancelando execuções anteriores.
-  - Node.js 24, `pnpm/action-setup` e `actions/setup-node` com `cache: pnpm` e `cache-dependency-path` apontando para o lockfile do subprojeto.
-  - `pnpm install --frozen-lockfile`.
+  - Node.js 24, `pnpm/action-setup` (versão lida do `packageManager` do `package.json` da raiz) e `actions/setup-node` com `cache: pnpm`, usando o `pnpm-lock.yaml` da raiz.
+  - `pnpm install --frozen-lockfile` na raiz (instala o workspace inteiro).
 - [ ] Job **backend** (`working-directory: backend-nestjs`): `pnpm lint`, `pnpm test`, `pnpm test:e2e` e `pnpm build`. Os testes atuais simulam banco e S3; não precisam de serviços.
 - [ ] Job **frontend** (`working-directory: frontend-nextjs`): `pnpm lint --max-warnings 0`, `pnpm typecheck`, `pnpm test`, `pnpm build` e `pnpm test:e2e`. O build usa o `API_URL` padrão.
 - [ ] Conferir se algum passo exige variáveis de ambiente (por exemplo, a validação do ambiente no build ou nos testes do backend) e defini-las no workflow com valores fictícios, sem segredos reais.
