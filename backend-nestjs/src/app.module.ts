@@ -8,7 +8,6 @@ import { ImagesModule } from './modules/images/images.module.js';
 import { validateEnv } from './shared/config/env.js';
 import { AuthModule } from './modules/auth/auth.module.js';
 import { OrganizationModule } from './modules/organization/organization.module.js';
-import { UserModule } from './modules/user/user.module.js';
 import { EmailModule } from './shared/email/email.module.js';
 import { CardFeesModule } from './modules/card-fees/card-fees.module.js';
 
@@ -24,7 +23,6 @@ import { CardFeesModule } from './modules/card-fees/card-fees.module.js';
     UserImagesModule,
     AuthModule,
     OrganizationModule,
-    UserModule,
     EmailModule,
     CardFeesModule,
   ],
