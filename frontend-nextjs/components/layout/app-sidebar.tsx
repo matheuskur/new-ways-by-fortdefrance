@@ -9,6 +9,7 @@ import {
   Calculator,
   ChevronsUpDown,
   House,
+  Radio,
   Settings,
   UserRoundCog,
   UserRound,
@@ -51,6 +52,7 @@ import {
 const navigation = [
   { href: "/", label: "Início", icon: House },
   { href: "/taxas", label: "Calculadora de Taxas", icon: Calculator },
+  { href: "/codigo-radio", label: "Código Rádio Renault", icon: Radio },
 ]
 
 export function AppSidebar({ user }: { user: AuthSession["user"] }) {

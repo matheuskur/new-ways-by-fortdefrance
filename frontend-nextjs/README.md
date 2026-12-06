@@ -42,6 +42,7 @@ Os schemas Zod que validam respostas das rotas Nest são ligados ao contrato com
 | `/empresas`            | Lista as empresas do usuário e seleciona a ativa                                              |
 | `/`                    | Início da área privada                                                                        |
 | `/taxas`               | Calculadora de taxas de cartão da empresa ativa                                               |
+| `/codigo-radio`        | Código de desbloqueio de rádios e multimídias Renault pelo pré-código; não depende da empresa |
 | `/configuracoes/taxas` | Provedores e bandeiras de taxas da empresa ativa (owner/admin editam)                         |
 | `/user-images/[id]`    | Route Handler que redireciona para a URL temporária da foto de perfil no S3                   |
 
