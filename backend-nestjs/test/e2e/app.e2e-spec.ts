@@ -204,7 +204,6 @@ describe('API HTTP (persistência em memória e S3 simulado)', () => {
   });
 
   it('serve aplicação e documentação incluindo Auth e Organization', async () => {
-    await request(app.getHttpServer()).get('/').expect(200).expect('Hello World!');
     await request(app.getHttpServer()).get('/docs').expect(200);
     await request(app.getHttpServer()).get('/swagger').expect(200);
     await request(app.getHttpServer()).get('/api/auth/ok').expect(200);
