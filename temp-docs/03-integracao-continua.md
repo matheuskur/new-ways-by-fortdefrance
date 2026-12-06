@@ -1,6 +1,6 @@
-# 02 — Integração contínua (GitHub Actions)
+# 03 — Integração contínua (GitHub Actions)
 
-**Prioridade:** alta · **Esforço:** pequeno (meio dia) · **Depende de:** 01 e 05 (concluídos)
+**Prioridade:** alta · **Esforço:** pequeno (meio dia) · **Depende de:** 01 e 05 (concluídos) e 02 (contrato da API)
 
 ## Problema
 
@@ -22,7 +22,7 @@ Não há pipeline. A qualidade depende de alguém lembrar de rodar lint, typeche
 
 ## Evoluções previstas em outros planos
 
-- Plano 03: verificar se o `openapi.json` versionado está atualizado.
+- Plano 02: o `pnpm test:e2e` do backend já verifica o `openapi.json` e o `typecheck`/`build` do frontend já geram os tipos; incluir `backend-nestjs/openapi.json` no filtro de caminhos do job do frontend.
 - Plano 04: job de integração com Docker (PostgreSQL e S3 compatível).
 
 ## Critério de conclusão

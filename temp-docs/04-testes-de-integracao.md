@@ -1,6 +1,6 @@
 # 04 — Testes de integração e cobertura HTTP
 
-**Prioridade:** média · **Esforço:** médio-grande (2 a 4 dias) · **Depende de:** 02
+**Prioridade:** média · **Esforço:** médio-grande (2 a 4 dias) · **Depende de:** 03
 
 ## Problema
 
