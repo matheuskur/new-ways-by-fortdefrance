@@ -30,6 +30,7 @@ Complementa o [AGENTS.md da raiz](../AGENTS.md). Configuração, rotas e fluxos 
 ## Dados, sessão e ambiente
 
 - Server Components usam `lib/api-server.ts` (`serverGet`, sem cache); o navegador usa `lib/api.ts` (Axios pelo proxy `/backend/*`, com cookies). Valide as respostas com os schemas Zod do domínio.
+- Schemas que validam respostas de rotas Nest são ligados ao contrato com `apiContract<ApiResponse<'/rota', 'método'>>()(schema)` (`lib/api-contract.ts`); o `typecheck` falha se o backend deixar de enviar o que o schema exige. Não use `satisfies z.ZodType<...>` para isso: ele não detecta campos removidos. `lib/api-types.ts` é gerado por `pnpm api:types` a partir de `../backend-nestjs/openapi.json` (rodado por `dev`, `typecheck` e `build`) e não é versionado. Rotas do Better Auth ficam fora do contrato.
 - React Query: separe o cache por usuário e, quando aplicável, por empresa.
 - Toda página privada chama `requireSession()` de `lib/auth-server.ts` antes de buscar dados ou renderizar; não dependa só do layout. Server Actions e Route Handlers fazem sua própria verificação. Esconder botões não autoriza uma operação: o backend revalida tudo.
 - Variáveis de ambiente passam por `lib/env.ts` (Zod, somente servidor); não leia `process.env` em outros lugares.

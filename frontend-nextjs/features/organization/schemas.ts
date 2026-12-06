@@ -1,5 +1,7 @@
 import { z } from "zod"
 
+import { apiContract, type ApiResponse } from "@/lib/api-contract"
+
 export const organizationSchema = z.object({
   id: z.string().min(1),
   name: z.string().min(1),
@@ -7,7 +9,9 @@ export const organizationSchema = z.object({
   role: z.string().min(1),
 })
 
-export const organizationListSchema = z.array(organizationSchema)
+export const organizationListSchema = apiContract<
+  ApiResponse<"/organizations", "get">
+>()(z.array(organizationSchema))
 export type Organization = z.infer<typeof organizationSchema>
 
 export const selectOrganizationSchema = z.object({

@@ -1,6 +1,6 @@
 # 03 — Integração contínua (GitHub Actions)
 
-**Prioridade:** alta · **Esforço:** pequeno (meio dia) · **Depende de:** 01 e 05 (concluídos) e 02 (contrato da API)
+**Prioridade:** alta · **Esforço:** pequeno (meio dia) · **Depende de:** 01, 05 e 02 (concluídos)
 
 ## Problema
 

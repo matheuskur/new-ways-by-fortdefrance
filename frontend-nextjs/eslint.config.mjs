@@ -12,6 +12,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Gerado por `pnpm api:types`.
+    "lib/api-types.ts",
   ]),
 ]);
 

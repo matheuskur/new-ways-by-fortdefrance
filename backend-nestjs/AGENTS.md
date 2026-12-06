@@ -17,6 +17,8 @@ Complementa o [AGENTS.md da raiz](../AGENTS.md). Configuração, rotas e fluxos 
 - Repositories tratam persistência via `DatabaseService`; regras de domínio ficam nos services.
 - Schemas Zod com tipos derivados por `z.infer`. Use o Standard Schema nativo do NestJS em parâmetros, corpo e query, com `StandardSchemaValidationPipe` global.
 - OpenAPI gerado pelo Swagger a partir dos schemas de validação. Mantenha Scalar em `/docs`, Swagger UI em `/swagger` e o documento em `/openapi.json`.
+- Toda rota declara o schema da resposta de sucesso: `@ApiOkResponse`/`@ApiCreatedResponse` com `standardSchema`, ou `@HttpCode(204)` com `@ApiNoContentResponse`. Rotas fora do contrato com o frontend usam `@ApiExcludeEndpoint`/`@ApiExcludeController`. O schema declarado deve descrever o que a rota de fato devolve (de preferência, o mesmo usado no `parse` da resposta).
+- `openapi.json` é o contrato consumido pelo frontend e, como exceção à regra de não versionar artefatos gerados, fica no Git. Ao mudar rotas ou DTOs, rode `pnpm openapi:export` e versione o arquivo; o `pnpm test:e2e` falha se ele estiver desatualizado ou se alguma rota não declarar a resposta.
 - Respostas de entidades editáveis incluem `createdAt` e `updatedAt` em ISO 8601, convertidos no mapper a partir das colunas de auditoria.
 
 ## Ambiente

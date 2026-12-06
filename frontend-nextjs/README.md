@@ -18,11 +18,16 @@ No backend, `FRONTEND_URL` aponta para a origem do frontend. Não configure dom�
 
 ```sh
 pnpm lint
-pnpm typecheck
+pnpm api:types  # gera lib/api-types.ts a partir de ../backend-nestjs/openapi.json
+pnpm typecheck  # roda api:types antes (assim como dev e build)
 pnpm build
 pnpm test       # testes unitários em test/*.test.mjs (Node.js 22.18+ ou 24+)
 pnpm test:e2e   # após o build: sobe o Next.js e um backend simulado, sem banco nem contas reais
 ```
+
+### Contrato da API
+
+Os schemas Zod que validam respostas das rotas Nest são ligados ao contrato com `apiContract<ApiResponse<rota, método>>()(schema)` (`lib/api-contract.ts`). Os tipos vêm de `lib/api-types.ts`, gerado de `backend-nestjs/openapi.json` e ignorado pelo Git. Se o backend remover, renomear ou mudar o tipo de um campo que o schema exige, o `pnpm typecheck` falha. As rotas do Better Auth (`/api/auth/*`) ficam fora do contrato.
 
 ## Rotas
 

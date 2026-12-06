@@ -1,5 +1,7 @@
 import { z } from "zod"
 
+import { apiContract, type ApiResponse } from "@/lib/api-contract"
+
 const idSchema = z.uuidv7()
 const svgPattern = /^<svg[\s>][\s\S]*<\/svg>$/i
 const maxLogoLength = 50000
@@ -19,33 +21,47 @@ const auditSchema = {
 const installmentsSchema = z.number().int().min(1).max(32767)
 const ratePercentSchema = z.string().regex(/^(?:0|[1-9]\d?)\.\d{2}$/)
 
-export const feeProviderSchema = z.object({
-  id: idSchema,
-  name: z.string().min(1),
-  logo: z.string().nullable(),
-  ...auditSchema,
-})
-export const feeBrandSchema = z.object({
-  id: idSchema,
-  providerId: idSchema,
-  name: z.string().min(2),
-  channel: z.string().min(2),
-  displayOrder: z.number().int(),
-  logo: z.string().nullable(),
-  rates: z
-    .array(
-      z.object({
-        installments: installmentsSchema,
-        ratePercent: ratePercentSchema,
-      })
-    )
-    .min(1),
-  ...auditSchema,
-})
-export const feeSettingsSchema = z.object({
-  providers: z.array(feeProviderSchema),
-  brands: z.array(feeBrandSchema),
-})
+export const feeProviderSchema = apiContract<
+  | ApiResponse<"/card-fees/providers", "post">
+  | ApiResponse<"/card-fees/providers/{id}", "patch">
+>()(
+  z.object({
+    id: idSchema,
+    name: z.string().min(1),
+    logo: z.string().nullable(),
+    ...auditSchema,
+  })
+)
+export const feeBrandSchema = apiContract<
+  | ApiResponse<"/card-fees/brands", "post">
+  | ApiResponse<"/card-fees/brands/{id}", "patch">
+>()(
+  z.object({
+    id: idSchema,
+    providerId: idSchema,
+    name: z.string().min(2),
+    channel: z.string().min(2),
+    displayOrder: z.number().int(),
+    logo: z.string().nullable(),
+    rates: z
+      .array(
+        z.object({
+          installments: installmentsSchema,
+          ratePercent: ratePercentSchema,
+        })
+      )
+      .min(1),
+    ...auditSchema,
+  })
+)
+export const feeSettingsSchema = apiContract<
+  ApiResponse<"/card-fees/catalog", "get">
+>()(
+  z.object({
+    providers: z.array(feeProviderSchema),
+    brands: z.array(feeBrandSchema),
+  })
+)
 export type FeeProvider = z.infer<typeof feeProviderSchema>
 export type FeeBrand = z.infer<typeof feeBrandSchema>
 export type FeeSettings = z.infer<typeof feeSettingsSchema>

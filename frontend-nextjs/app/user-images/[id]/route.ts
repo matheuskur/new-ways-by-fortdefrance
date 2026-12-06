@@ -1,7 +1,10 @@
 import { z } from "zod"
+import { apiContract, type ApiResponse } from "@/lib/api-contract"
 import { getBackendUrl } from "@/lib/backend-url"
 
-const downloadSchema = z.object({ url: z.url() })
+const downloadSchema = apiContract<
+  ApiResponse<"/user-images/{id}/download-url", "get">
+>()(z.object({ url: z.url() }))
 
 // Redireciona o navegador ao S3 sem transportar os bytes pelo frontend/backend.
 export async function GET(

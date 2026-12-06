@@ -27,7 +27,8 @@ Em `http://localhost:5000`:
 pnpm build
 pnpm lint
 pnpm test          # unitários em test/unit/
-pnpm test:e2e      # HTTP em test/e2e/, Better Auth em memória e S3 simulado
+pnpm test:e2e      # HTTP em test/e2e/, Better Auth em memória e S3 simulado; confere o openapi.json
+pnpm openapi:export # regrava openapi.json, o contrato consumido pelo frontend
 pnpm db:generate   # SQL e snapshot após alterar schemas
 pnpm db:migrate    # aplica migrações no DATABASE_URL (não roda no startup)
 pnpm db:studio
@@ -35,6 +36,15 @@ pnpm db:seed       # build + src/seed.ts
 pnpm auth:generate # referência em auth.generated.ts (ignorada pelo Git)
 pnpm auth:check    # valida o mapeamento Drizzle sem consultar o banco
 ```
+
+### Contrato da API
+
+`openapi.json` é o documento OpenAPI das rotas Nest, versionado como contrato com o frontend (que gera tipos a partir dele). O teste `test/e2e/openapi-contract.e2e-spec.ts` falha quando:
+
+- uma rota não declara o schema da resposta de sucesso (`@ApiOkResponse`/`@ApiCreatedResponse` com `standardSchema`, ou `@ApiNoContentResponse` com `@HttpCode(204)`). Rotas fora do contrato usam `@ApiExcludeEndpoint`/`@ApiExcludeController`;
+- o arquivo difere do documento gerado. Rode `pnpm openapi:export` e versione o resultado.
+
+As rotas do Better Auth (`/api/auth/*`) não entram neste arquivo.
 
 ## Autenticação e organizações
 

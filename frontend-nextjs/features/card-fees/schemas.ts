@@ -1,5 +1,6 @@
 import { z } from "zod"
 
+import { apiContract, type ApiResponse } from "@/lib/api-contract"
 import { parseBrazilianAmount } from "@/lib/masks"
 
 export const ratePercentSchema = z
@@ -31,7 +32,9 @@ export const feeBrandSchema = z.object({
 export type FeeBrand = z.infer<typeof feeBrandSchema>
 export type CardFeeProvider = FeeProvider & { brands: FeeBrand[] }
 
-export const feeBrandListSchema = z.array(feeBrandSchema)
+export const feeBrandListSchema = apiContract<
+  ApiResponse<"/card-fees", "get">
+>()(z.array(feeBrandSchema))
 
 export const saleAmountFormSchema = z.object({
   amount: z
