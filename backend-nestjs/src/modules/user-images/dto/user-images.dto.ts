@@ -15,12 +15,13 @@ export const uploadResponseSchema = z.object({
   expiresIn: z.number(),
   headers: z.object({ 'If-None-Match': z.literal('*').optional() }),
 });
+// Resposta da confirmação: a foto só é devolvida depois de marcada como pronta.
 export const imageResponseSchema = z.object({
   id: z.uuid(),
   key: z.string(),
-  contentType: z.string().nullable(),
-  size: z.number().nullable(),
-  status: z.enum(['pending', 'ready']),
+  contentType: z.string(),
+  size: z.number().int().positive(),
+  status: z.literal('ready'),
 });
 export const downloadResponseSchema = z.object({
   url: z.url(),

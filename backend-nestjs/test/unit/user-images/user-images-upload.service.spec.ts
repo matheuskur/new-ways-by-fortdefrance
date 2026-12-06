@@ -141,7 +141,13 @@ describe('UserImagesService', () => {
   });
 
   it('confirma de forma idempotente e assina downloads de imagens prontas', async () => {
-    repository.findById.mockResolvedValue({ ...image, status: 'ready' });
+    // Imagens prontas sempre têm metadados (CHECK constraint do banco).
+    repository.findById.mockResolvedValue({
+      ...image,
+      contentType: 'image/png',
+      size: 123,
+      status: 'ready',
+    });
     storage.presignDownload.mockResolvedValue('https://s3.example.com/download');
     expect(await service.complete(image.id, authSession)).toMatchObject({
       status: 'ready',
