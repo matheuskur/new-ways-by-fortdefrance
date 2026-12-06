@@ -3,7 +3,8 @@
 import { useState } from "react"
 import { useForm } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
-import { KeyRound, Radio } from "lucide-react"
+import { KeyRound } from "lucide-react"
+import { CarRadio } from "@/components/icons/car-radio"
 import { PageHeader } from "@/components/page-header"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -33,7 +34,7 @@ export function RadioCodeCalculator() {
   return (
     <div className="flex w-full flex-1 flex-col gap-3">
       <PageHeader
-        icon={Radio}
+        icon={CarRadio}
         title="Código Rádio Renault"
         subtitle="Informe o pré-código do rádio ou multimídia para calcular o código de desbloqueio."
       />

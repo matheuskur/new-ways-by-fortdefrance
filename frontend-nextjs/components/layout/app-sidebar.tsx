@@ -9,7 +9,6 @@ import {
   Calculator,
   ChevronsUpDown,
   House,
-  Radio,
   Settings,
   UserRoundCog,
   UserRound,
@@ -19,6 +18,7 @@ import type { AuthSession } from "@/lib/session"
 import { useLogoutAction } from "@/features/session/hooks/use-logout"
 import { LogOut, LoaderCircle } from "lucide-react"
 import { Brand } from "@/components/brand/brand"
+import { CarRadio } from "@/components/icons/car-radio"
 import { BusinessBrand } from "@/components/brand/business-brand"
 import { SidebarDailyIndicators } from "@/components/layout/sidebar-daily-indicators"
 import { IconButton } from "@/components/ui/icon-button"
@@ -52,7 +52,7 @@ import {
 const navigation = [
   { href: "/", label: "Início", icon: House },
   { href: "/taxas", label: "Calculadora de Taxas", icon: Calculator },
-  { href: "/codigo-radio", label: "Código Rádio Renault", icon: Radio },
+  { href: "/codigo-radio", label: "Código Rádio Renault", icon: CarRadio },
 ]
 
 export function AppSidebar({ user }: { user: AuthSession["user"] }) {
