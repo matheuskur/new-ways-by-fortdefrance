@@ -1,5 +1,7 @@
 # 08 — Superusuário
 
+> **Concluído em 2026-12-06.** Papel `superuser` no Better Auth, área própria no frontend (empresas, usuários e superusuários), auditoria, avisos por e-mail e linha de comando. Desvios registrados no fim do arquivo; as rotas de alteração foram conferidas pelos testes e2e, não no navegador.
+
 **Prioridade:** alta · **Esforço:** grande (3 a 5 dias) · **Depende de:** nada (o contrato da API, plano 02, já está concluído)
 
 ## Objetivo
@@ -151,15 +153,15 @@ Erros previsíveis têm código e mensagem próprios:
 
 ### Backend
 
-- [ ] Campo `role` em `user.additionalFields` (`input: false`), coluna e CHECK no grupo `auth`, migração (`auth:generate`, `db:generate`, `auth:check`).
-- [ ] `SuperuserAccessService.isSuperuser` e `SuperuserGuard`.
-- [ ] `SuperuserRoleService` (conceder e revogar, com as regras de conta confirmada, de não revogar a si mesmo e de manter ao menos um superusuário), com auditoria e e-mail.
-- [ ] Seed: o usuário inicial vira superusuário em toda execução, sem marcar o e-mail como confirmado.
-- [ ] Comando `src/superuser-cli.ts` com os scripts `superuser:grant` e `superuser:revoke`; mensagens de uso e de erro sem detalhes do banco.
-- [ ] `allowUserToCreateOrganization: false` e conferir se o seed continua criando as empresas iniciais.
-- [ ] Tabela `superuser_audit_log` no grupo de schema adequado, com migração.
-- [ ] Repository do superusuário: listagem e detalhe de empresas, listagem de usuários com campos restritos, edição de empresa e alteração ou remoção de membro em transação, com a regra de ao menos um dono.
-- [ ] Service de empresas com as regras:
+- [x] Campo `role` em `user.additionalFields` (`input: false`), coluna e CHECK no grupo `auth`, migração (`auth:generate`, `db:generate`, `auth:check`).
+- [x] `SuperuserAccessService.isSuperuser` e `SuperuserGuard`.
+- [x] `SuperuserRoleService` (conceder e revogar, com as regras de conta confirmada, de não revogar a si mesmo e de manter ao menos um superusuário), com auditoria e e-mail.
+- [x] Seed: o usuário inicial vira superusuário em toda execução, sem marcar o e-mail como confirmado.
+- [x] Comando `src/superuser-cli.ts` com os scripts `superuser:grant` e `superuser:revoke`; mensagens de uso e de erro sem detalhes do banco.
+- [x] `allowUserToCreateOrganization: false` e conferir se o seed continua criando as empresas iniciais.
+- [x] Tabela `superuser_audit_log` no grupo de schema adequado, com migração.
+- [x] Repository do superusuário: listagem e detalhe de empresas, listagem de usuários com campos restritos, edição de empresa e alteração ou remoção de membro em transação, com a regra de ao menos um dono.
+- [x] Service de empresas com as regras:
   - conta confirmada;
   - membro duplicado;
   - papel válido;
@@ -167,22 +169,22 @@ Erros previsíveis têm código e mensagem próprios:
   - último dono;
   - e-mails ao usuário afetado;
   - auditoria.
-- [ ] Controllers com as rotas acima, DTOs Zod e schemas de resposta. Rodar `pnpm openapi:export`.
-- [ ] E-mails de atribuição, remoção e alteração de papel ao usuário afetado, e o aviso de promoção ou rebaixamento a todos os superusuários, no `AuthEmailsService`.
-- [ ] Rota `GET /superuser/superusers`, com a data e o autor da última concessão vindos da auditoria.
-- [ ] Testes unitários:
+- [x] Controllers com as rotas acima, DTOs Zod e schemas de resposta. Rodar `pnpm openapi:export`.
+- [x] E-mails de atribuição, remoção e alteração de papel ao usuário afetado, e o aviso de promoção ou rebaixamento a todos os superusuários, no `AuthEmailsService`.
+- [x] Rota `GET /superuser/superusers`, com a data e o autor da última concessão vindos da auditoria.
+- [x] Testes unitários:
   - guard: usuário comum; superusuário com conta não confirmada; revogação vale na requisição seguinte;
   - papéis: concessão idempotente; conta não confirmada; revogar a si mesmo; último superusuário;
   - empresas: membro duplicado; último dono; código imutável;
   - comando: e-mail inexistente; uso incorreto.
-- [ ] Testes e2e:
+- [x] Testes e2e:
   - 401 sem sessão e 403 para usuário comum em todas as rotas;
   - fluxo completo de empresa (criação, atribuição, alteração de papel e remoção);
   - concessão e revogação de superusuário, com o aviso enviado a todos os superusuários (inclusive o rebaixado) e nenhum aviso quando a concessão não muda nada;
   - listagem de superusuários, incluindo um promovido direto no banco, sem registro de concessão;
   - rota nativa de criação de empresa recusada para usuário comum;
   - `role` não pode ser definido por `/sign-up/email` nem `/update-user`.
-- [ ] Atualizar o `backend-nestjs/AGENTS.md`:
+- [x] Atualizar o `backend-nestjs/AGENTS.md`:
   - papel `role` e as três formas de concessão;
   - exceção às operações nativas de membros;
   - campos de usuário permitidos;
@@ -192,17 +194,32 @@ Erros previsíveis têm código e mensagem próprios:
 
 ### Frontend
 
-- [ ] `role` no `sessionSchema`, `isSuperuser(session)` e `requireSuperuser()` em `lib/auth-server.ts`.
-- [ ] `features/superuser/`: schemas com `apiContract`, services, hooks do React Query e colunas das tabelas.
-- [ ] Layout, abas e item da sidebar condicionados ao superusuário.
-- [ ] Telas de empresas, detalhe da empresa, usuários e superusuários (com adicionar e remover superusuário), com os modais carregados sob demanda.
-- [ ] Testes dos schemas e utilitários em `test/*.test.mjs`.
-- [ ] Atualizar o `README.md` (rotas) e o `frontend-nextjs/AGENTS.md`, se surgir algum padrão novo.
+- [x] `role` no `sessionSchema`, `isSuperuser(session)` e `requireSuperuser()` em `lib/auth-server.ts`.
+- [x] `features/superuser/`: schemas com `apiContract`, services, hooks do React Query e colunas das tabelas.
+- [x] Layout, abas e acesso à área condicionados ao superusuário.
+- [x] Telas de empresas, detalhe da empresa, usuários e superusuários (com adicionar e remover superusuário), com os modais carregados sob demanda.
+- [x] Testes dos schemas e utilitários em `test/*.test.mjs`.
+- [x] Atualizar o `README.md` (rotas) e o `frontend-nextjs/AGENTS.md`, se surgir algum padrão novo.
 
 ### Validação
 
-- [ ] Backend: `pnpm lint`, `pnpm build`, `pnpm test` e `pnpm test:e2e`. Frontend: `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build` e `pnpm test:e2e`.
-- [ ] Conferir no navegador com um superusuário e com um usuário comum: visibilidade do item da sidebar, redirecionamento da área, as operações com as confirmações e o bloqueio de revogar a si mesmo.
+- [x] Backend: `pnpm lint`, `pnpm build`, `pnpm test` e `pnpm test:e2e`. Frontend: `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build` e `pnpm test:e2e`.
+- [x] Conferir no navegador com um superusuário e com um usuário comum: visibilidade do item da sidebar, redirecionamento da área, as operações com as confirmações e o bloqueio de revogar a si mesmo.
+  - Superusuário (desktop e celular): telas, acesso pela tela `/empresas`, bloqueio do único proprietário e erro de dono inexistente.
+  - Usuário comum: sem o acesso, as páginas da área redirecionam e os `GET` de `/superuser/*` respondem 403. As rotas de alteração não foram chamadas no navegador; o 401/403 delas está coberto pelos testes e2e.
+
+## Desvios na implementação
+
+- O acesso à área é um botão no canto da tela de seleção de empresas (`/empresas`, auth shell), e não na sidebar, a pedido do usuário. Quem não tem o papel é redirecionado para `/empresas`, e o cabeçalho da área volta para lá.
+
+- **Rotas de concessão:** `PUT /superuser/superusers` com `{ email }` e `DELETE /superuser/superusers/:id`, em vez de `/superuser/users/:id/superuser`, porque a tela adiciona superusuários por e-mail.
+- **Gerenciamento só na aba Superusuários:** a aba Usuários mostra o selo, sem ações de papel, para manter um único lugar de concessão.
+- **`isSuperuser` como função:** a regra não tem estado, então virou `superuser-access.ts` em vez de `SuperuserAccessService`.
+- **E-mails da área no `SuperuserEmailsService`** (módulo `superuser`), e não no `AuthEmailsService`, que continua restrito à autenticação. Pela tela, os avisos seguem em segundo plano; pela linha de comando e pelo seed, são aguardados para o processo não encerrar antes.
+- **Promoção pelo seed** feita em `src/seed.ts` com o `SuperuserRolesService`, sem alterar o `InitialSeedService`.
+- **Último superusuário:** a contagem considera todas as contas com o papel, confirmadas ou não.
+- **Sem foto e sem data de edição:** a rota de fotos só serve a foto do próprio usuário, então a área não expõe `image`; e a tabela `organization` do Better Auth não tem `updatedAt`, então o detalhe mostra só "Criada em" em vez do `EntityTimestamps`.
+- **Cadastro com `role`:** o Better Auth troca o valor enviado pelo padrão `user` (não recusa com 400); o `/update-user` recusa. Os testes conferem o papel gravado.
 
 ## Fora do escopo
 
