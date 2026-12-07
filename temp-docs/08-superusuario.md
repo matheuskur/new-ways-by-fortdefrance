@@ -56,7 +56,11 @@ Uma única regra, `SuperuserRoleService`, é usada pela tela, pelo comando e pel
 
 - **conceder:** a conta precisa existir e estar confirmada. Conceder a quem já é superusuário não muda nada e não gera erro;
 - **revogar:** recusa se for o último superusuário. Pela tela, recusa também se o alvo for quem está pedindo;
-- grava o registro de auditoria e notifica o usuário por e-mail.
+- grava o registro de auditoria;
+- avisa por e-mail **todos os superusuários** (os confirmados depois da operação, mais quem acabou de ser rebaixado) que alguém foi promovido ou rebaixado, com o e-mail afetado, o autor (e-mail do superusuário, `cli` ou `seed`) e a data. O aviso vale para os três canais: tela, comando e seed;
+- uma concessão a quem já é superusuário não muda nada, então não gera auditoria nem aviso (o seed roda várias vezes sem notificar ninguém).
+
+O aviso coletivo é o controle de detecção: uma promoção indevida, por exemplo de alguém que obteve acesso temporário ao servidor, chega na hora à caixa de entrada dos outros superusuários. Uma promoção feita direto no banco não gera aviso, mas aparece na lista de superusuários sem registro de concessão (ver Frontend).
 
 **Seed:** o `InitialSeedService` define `role = 'superuser'` para o usuário inicial, criado agora ou já existente, sem mexer em outras contas.
 
@@ -92,7 +96,7 @@ Os hooks do Better Auth não rodam nessas operações. Os efeitos deles precisam
   - é atribuído a uma empresa;
   - é removido dela;
   - tem o papel alterado;
-  - ganha ou perde a condição de superusuário.
+  - ganha ou perde a condição de superusuário (neste caso, o aviso vai também a todos os superusuários, como descrito em Concessão e revogação).
 
   O envio usa o `AuthEmailsService`, no padrão dos e-mails atuais: não bloqueia a operação e não registra destinatários nem conteúdo.
 - Tabela `superuser_audit_log`:
@@ -114,6 +118,7 @@ Módulo `src/modules/superuser/`. Todas as rotas usam `SuperuserGuard` e `Cache-
 | `PATCH /superuser/organizations/:id/members/:memberId` | `{ role }`: altera o papel |
 | `DELETE /superuser/organizations/:id/members/:memberId` | Remove o membro (204) |
 | `GET /superuser/users` | Lista os usuários, com busca por nome ou e-mail, paginação, vínculos e indicação de superusuário |
+| `GET /superuser/superusers` | Lista todos os superusuários: dados permitidos do usuário, e-mail confirmado, data e autor da última concessão (da auditoria, ou nulo se não houver registro) |
 | `PUT /superuser/users/:id/superuser` | Concede superusuário (idempotente) |
 | `DELETE /superuser/users/:id/superuser` | Revoga superusuário (204) |
 
@@ -131,12 +136,15 @@ Erros previsíveis têm código e mensagem próprios:
 
 - Área `app/(private)/superusuario/`, com `layout.tsx` que chama `requireSuperuser()`. A função fica em `lib/auth-server.ts`, segue o padrão do `requireSession()` e redireciona quem não é superusuário. Cada página também chama a verificação, como exige o `AGENTS.md`. A área não depende de empresa ativa.
 - `role` no `sessionSchema` (padrão `'user'`), com um utilitário `isSuperuser(session)` para a interface. Ele só decide a exibição; quem autoriza é sempre o backend.
-- Abas no cabeçalho (`header-tabs-config.ts`): **Empresas** (`/superusuario`) e **Usuários** (`/superusuario/usuarios`).
+- Abas no cabeçalho (`header-tabs-config.ts`): **Empresas** (`/superusuario`), **Usuários** (`/superusuario/usuarios`) e **Superusuários** (`/superusuario/superusuarios`).
 - Item **Superusuário** na sidebar, visível só para superusuários. Esconder o item não autoriza nada: o backend revalida.
 - Telas:
   - **Empresas:** `DataTable` com busca; modal "Nova empresa" (nome, código, endereço, e-mail e e-mail do dono).
   - **Detalhe da empresa** (`/superusuario/empresas/[id]`): cadastro editável com `EntityTimestamps`; lista de membros com "Adicionar membro" (e-mail e papel), alteração de papel e remoção com `ConfirmDialog` destrutivo.
-  - **Usuários:** `DataTable` com busca, mostrando apenas os campos permitidos, os vínculos e um selo de superusuário. Ações "Tornar superusuário" e "Remover superusuário", com `ConfirmDialog` (`warning` ao conceder, `destructive` ao revogar). Na própria linha, a ação de revogar fica bloqueada com `blockedReason`.
+  - **Usuários:** `DataTable` com busca, mostrando apenas os campos permitidos, os vínculos e um selo de superusuário.
+  - **Superusuários:** lista de todos os superusuários, com nome, e-mail, situação do e-mail (um superusuário não confirmado aparece como "sem acesso até confirmar o e-mail"), data e autor da última concessão. Quem não tem registro de concessão aparece destacado como "sem registro de concessão", sinal de alteração feita fora do sistema, direto no banco.
+    - Ação "Adicionar superusuário" (por e-mail), com `ConfirmDialog` `warning`.
+    - Ação "Remover superusuário" em cada linha, com `ConfirmDialog` `destructive`, avisando que todos os superusuários serão notificados. Na própria linha, e na do último superusuário, a ação fica bloqueada com `blockedReason`.
 - Os modais são carregados sob demanda (`next/dynamic` com `useOpenedOnce`). Os schemas de resposta usam `apiContract`. O cache do React Query é separado por usuário.
 
 ## Tarefas
@@ -160,7 +168,8 @@ Erros previsíveis têm código e mensagem próprios:
   - e-mails ao usuário afetado;
   - auditoria.
 - [ ] Controllers com as rotas acima, DTOs Zod e schemas de resposta. Rodar `pnpm openapi:export`.
-- [ ] E-mails de atribuição, remoção, alteração de papel e concessão ou revogação de superusuário no `AuthEmailsService`.
+- [ ] E-mails de atribuição, remoção e alteração de papel ao usuário afetado, e o aviso de promoção ou rebaixamento a todos os superusuários, no `AuthEmailsService`.
+- [ ] Rota `GET /superuser/superusers`, com a data e o autor da última concessão vindos da auditoria.
 - [ ] Testes unitários:
   - guard: usuário comum; superusuário com conta não confirmada; revogação vale na requisição seguinte;
   - papéis: concessão idempotente; conta não confirmada; revogar a si mesmo; último superusuário;
@@ -169,7 +178,8 @@ Erros previsíveis têm código e mensagem próprios:
 - [ ] Testes e2e:
   - 401 sem sessão e 403 para usuário comum em todas as rotas;
   - fluxo completo de empresa (criação, atribuição, alteração de papel e remoção);
-  - concessão e revogação de superusuário;
+  - concessão e revogação de superusuário, com o aviso enviado a todos os superusuários (inclusive o rebaixado) e nenhum aviso quando a concessão não muda nada;
+  - listagem de superusuários, incluindo um promovido direto no banco, sem registro de concessão;
   - rota nativa de criação de empresa recusada para usuário comum;
   - `role` não pode ser definido por `/sign-up/email` nem `/update-user`.
 - [ ] Atualizar o `backend-nestjs/AGENTS.md`:
@@ -185,7 +195,7 @@ Erros previsíveis têm código e mensagem próprios:
 - [ ] `role` no `sessionSchema`, `isSuperuser(session)` e `requireSuperuser()` em `lib/auth-server.ts`.
 - [ ] `features/superuser/`: schemas com `apiContract`, services, hooks do React Query e colunas das tabelas.
 - [ ] Layout, abas e item da sidebar condicionados ao superusuário.
-- [ ] Telas de empresas, detalhe da empresa e usuários (incluindo conceder e revogar superusuário), com os modais carregados sob demanda.
+- [ ] Telas de empresas, detalhe da empresa, usuários e superusuários (com adicionar e remover superusuário), com os modais carregados sob demanda.
 - [ ] Testes dos schemas e utilitários em `test/*.test.mjs`.
 - [ ] Atualizar o `README.md` (rotas) e o `frontend-nextjs/AGENTS.md`, se surgir algum padrão novo.
 
@@ -207,6 +217,8 @@ Erros previsíveis têm código e mensagem próprios:
 - Depois de `pnpm db:seed`, o usuário inicial acessa a área do superusuário assim que confirma o e-mail; antes disso, não tem acesso.
 - `pnpm superuser:grant <email>` dá acesso a uma conta confirmada, e `pnpm superuser:revoke <email>` o retira na requisição seguinte. O comando recusa conta inexistente ou não confirmada e a revogação do último superusuário.
 - Pela tela, um superusuário concede e revoga a condição de outra conta, e não consegue revogar a própria.
+- Toda promoção ou rebaixamento, pela tela, pelo comando ou pelo seed, avisa por e-mail todos os superusuários.
+- A aba Superusuários lista todos os superusuários, com a última concessão, e destaca quem foi promovido sem registro.
 - Um usuário comum:
   - não vê o item da sidebar;
   - é redirecionado ao abrir `/superusuario`;
