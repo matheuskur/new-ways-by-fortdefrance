@@ -31,22 +31,28 @@ Os schemas Zod que validam respostas das rotas Nest são ligados ao contrato com
 
 ## Rotas
 
-| Rota                   | Uso                                                                                           |
-| ---------------------- | --------------------------------------------------------------------------------------------- |
-| `/entrar`              | Login. Sem e-mail confirmado, mostra o aviso com "Reenviar e-mail" (403 `EMAIL_NOT_VERIFIED`) |
-| `/cadastro`            | Cadastro por e-mail e senha (8 a 128 caracteres); envia a confirmação, sem criar sessão       |
-| `/verificar-email`     | Confirma o e-mail, inicia a sessão e segue para `next` (somente caminhos internos)            |
-| `/esqueci-senha`       | Solicita o link de redefinição                                                                |
-| `/redefinir-senha`     | Redefine a senha; o link vale uma vez, por 1 hora, e encerra as sessões abertas               |
-| `/convite/[id]`        | Destinatário entra ou cria conta com o e-mail convidado e aceita ou recusa o convite          |
-| `/empresas`            | Lista as empresas do usuário e seleciona a ativa                                              |
-| `/`                    | Início da área privada                                                                        |
-| `/taxas`               | Calculadora de taxas de cartão da empresa ativa                                               |
-| `/codigo-radio`        | Código de desbloqueio de rádios e multimídias Renault pelo pré-código; não depende da empresa |
-| `/configuracoes/taxas` | Provedores e bandeiras de taxas da empresa ativa (owner/admin editam)                         |
-| `/user-images/[id]`    | Route Handler que redireciona para a URL temporária da foto de perfil no S3                   |
+| Rota                          | Uso                                                                                           |
+| ----------------------------- | --------------------------------------------------------------------------------------------- |
+| `/entrar`                     | Login. Sem e-mail confirmado, mostra o aviso com "Reenviar e-mail" (403 `EMAIL_NOT_VERIFIED`) |
+| `/cadastro`                   | Cadastro por e-mail e senha (8 a 128 caracteres); envia a confirmação, sem criar sessão       |
+| `/verificar-email`            | Confirma o e-mail, inicia a sessão e segue para `next` (somente caminhos internos)            |
+| `/esqueci-senha`              | Solicita o link de redefinição                                                                |
+| `/redefinir-senha`            | Redefine a senha; o link vale uma vez, por 1 hora, e encerra as sessões abertas               |
+| `/convite/[id]`               | Destinatário entra ou cria conta com o e-mail convidado e aceita ou recusa o convite          |
+| `/empresas`                   | Lista as empresas do usuário e seleciona a ativa                                              |
+| `/`                           | Início da área privada                                                                        |
+| `/taxas`                      | Calculadora de taxas de cartão da empresa ativa                                               |
+| `/codigo-radio`               | Código de desbloqueio de rádios e multimídias Renault pelo pré-código; não depende da empresa |
+| `/configuracoes/taxas`        | Provedores e bandeiras de taxas da empresa ativa (owner/admin editam)                         |
+| `/user-images/[id]`           | Route Handler que redireciona para a URL temporária da foto de perfil no S3                   |
+| `/superusuario`               | Área do superusuário (layout próprio): empresas, criação e busca                              |
+| `/superusuario/empresas/[id]` | Dados cadastrais e equipe da empresa: adicionar, alterar cargo e remover membros              |
+| `/superusuario/usuarios`      | Contas com dados restritos e vínculos                                                         |
+| `/superusuario/superusuarios` | Superusuários, última concessão e destaque para concessões sem registro                       |
 
 As configurações do usuário e da empresa (dados, membros, cargos, convites e remoção de membros) são modais abertos pelo shell, em `features/user` e `features/organization`.
+
+A área do superusuário fica no grupo `app/(superuser)`, sem sidebar nem empresa ativa: cabeçalho escuro com o filete vermelho da marca e abas Empresas, Usuários e Superusuários (`components/layout/superuser-header.tsx`). O layout e cada página chamam `requireSuperuser()` (`lib/auth-server.ts`), que redireciona para `/empresas` quem não tem o papel. O acesso é um botão no canto da tela `/empresas` (auth shell), visível só para superusuários (`isSuperuser` de `lib/session.ts`); o backend revalida todas as operações.
 
 ## Sessão
 

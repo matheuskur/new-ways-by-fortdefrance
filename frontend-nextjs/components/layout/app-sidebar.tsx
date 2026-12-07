@@ -133,34 +133,38 @@ export function AppSidebar({ user }: { user: AuthSession["user"] }) {
           aria-label="Configurações"
           className="mt-auto px-3 pt-3 transition-[padding] duration-200 ease-in-out group-data-[collapsible=icon]:px-2 motion-reduce:transition-none"
         >
-          <SidebarMenu>
-            <SidebarMenuItem>
-              <SidebarMenuButton
-                render={<Link href="/configuracoes" />}
-                isActive={
-                  pathname === "/configuracoes" ||
-                  pathname.startsWith("/configuracoes/")
-                }
-                aria-current={
-                  pathname === "/configuracoes" ||
-                  pathname.startsWith("/configuracoes/")
-                    ? "page"
-                    : undefined
-                }
-                tooltip="Configurações"
-                aria-label="Configurações"
-                className="h-10 border-0 text-[15px] shadow-[inset_3px_0_0_transparent] transition-[width,height,padding,font-size,font-weight,color,background-color,box-shadow] duration-200 ease-in-out group-data-[collapsible=icon]:text-sm motion-reduce:transition-none data-active:shadow-[inset_3px_0_0_var(--primary)]"
-                onClick={() => setOpenMobile(false)}
-              >
-                <Settings
-                  className="size-4.5! transition-[width,height] duration-200 ease-in-out group-data-[collapsible=icon]:size-4! motion-reduce:transition-none"
-                  aria-hidden="true"
-                />
-                <span className="max-w-40 overflow-hidden whitespace-nowrap opacity-100 transition-[max-width,font-size,opacity] duration-200 ease-in-out group-data-[collapsible=icon]:max-w-0 group-data-[collapsible=icon]:text-[0px] group-data-[collapsible=icon]:opacity-0 motion-reduce:transition-none">
-                  Configurações
-                </span>
-              </SidebarMenuButton>
-            </SidebarMenuItem>
+          <SidebarMenu className="gap-1">
+            {[
+              {
+                href: "/configuracoes",
+                label: "Configurações",
+                icon: Settings,
+              },
+            ].map(({ href, label, icon: Icon }) => {
+              const active =
+                pathname === href || pathname.startsWith(`${href}/`)
+              return (
+                <SidebarMenuItem key={href}>
+                  <SidebarMenuButton
+                    render={<Link href={href} />}
+                    isActive={active}
+                    aria-current={active ? "page" : undefined}
+                    tooltip={label}
+                    aria-label={label}
+                    className="h-10 border-0 text-[15px] shadow-[inset_3px_0_0_transparent] transition-[width,height,padding,font-size,font-weight,color,background-color,box-shadow] duration-200 ease-in-out group-data-[collapsible=icon]:text-sm motion-reduce:transition-none data-active:shadow-[inset_3px_0_0_var(--primary)]"
+                    onClick={() => setOpenMobile(false)}
+                  >
+                    <Icon
+                      className="size-4.5! transition-[width,height] duration-200 ease-in-out group-data-[collapsible=icon]:size-4! motion-reduce:transition-none"
+                      aria-hidden="true"
+                    />
+                    <span className="max-w-40 overflow-hidden whitespace-nowrap opacity-100 transition-[max-width,font-size,opacity] duration-200 ease-in-out group-data-[collapsible=icon]:max-w-0 group-data-[collapsible=icon]:text-[0px] group-data-[collapsible=icon]:opacity-0 motion-reduce:transition-none">
+                      {label}
+                    </span>
+                  </SidebarMenuButton>
+                </SidebarMenuItem>
+              )
+            })}
           </SidebarMenu>
         </nav>
       </SidebarContent>

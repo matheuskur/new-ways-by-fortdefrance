@@ -19,7 +19,7 @@ Complementa o [AGENTS.md da raiz](../AGENTS.md). Configuração, rotas e fluxos 
 
 ## Organização de pastas
 
-- `app/`: rotas e o que pertence a uma única rota. Arquivos internos ficam em pastas privadas (`_components`, `_hooks`, `_services`); schemas e utilitários exclusivos podem ficar soltos na pasta da rota (`schemas.ts`, `calculator.ts`). Grupos: `(auth)` para telas públicas e seleção de empresa, `(private)` para o sistema com sidebar.
+- `app/`: rotas e o que pertence a uma única rota. Arquivos internos ficam em pastas privadas (`_components`, `_hooks`, `_services`); schemas e utilitários exclusivos podem ficar soltos na pasta da rota (`schemas.ts`, `calculator.ts`). Grupos: `(auth)` para telas públicas e seleção de empresa, `(private)` para o sistema com sidebar e `(superuser)` para a área do superusuário, com layout próprio e `requireSuperuser()` em cada página.
 - `features/<domínio>/`: código que conhece uma entidade (usuário, organização, taxas de cartão, sessão) e é usado por mais de uma rota ou pelo shell, inclusive modais completos (configurações de usuário e de empresa). Divisão interna: `components/`, `hooks/`, `services/`, `utils/` e um único `schemas.ts`.
 - `components/ui/`: primitivas visuais (Shadcn e derivados), sem regra de domínio.
 - `components/layout/`: shell da área privada (sidebar, cabeçalho de navegação e abas).

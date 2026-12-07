@@ -1,6 +1,8 @@
 import { Building2 } from "lucide-react"
 import { PageHeader } from "@/components/page-header"
 import { requireSession } from "@/lib/auth-server"
+import { isSuperuser } from "@/lib/session"
+import { AdminShortcut } from "./_components/admin-shortcut"
 import { OrganizationsList } from "./_components/organizations-list"
 import { UserBanner } from "./_components/user-banner"
 
@@ -20,6 +22,7 @@ export default async function OrganizationsPage() {
         />
       </div>
       <UserBanner user={user} />
+      {isSuperuser(user) && <AdminShortcut />}
     </div>
   )
 }

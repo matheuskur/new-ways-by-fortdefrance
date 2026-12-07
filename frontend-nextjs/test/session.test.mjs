@@ -104,3 +104,13 @@ test("somente cookies de sessão identificam uma sessão anterior no servidor", 
     true
   )
 })
+
+test("superusuário exige o papel e o e-mail confirmado", async () => {
+  const { isSuperuser } = await import("../lib/session.ts")
+  const parsed = await readSession(Response.json(session))
+  assert.equal(parsed.user.emailVerified, false)
+  assert.equal(isSuperuser(parsed.user), false)
+  assert.equal(isSuperuser({ role: "superuser", emailVerified: true }), true)
+  assert.equal(isSuperuser({ role: "superuser", emailVerified: false }), false)
+  assert.equal(isSuperuser({ role: "user", emailVerified: true }), false)
+})

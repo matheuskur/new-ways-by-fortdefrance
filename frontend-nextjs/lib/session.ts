@@ -11,12 +11,24 @@ const sessionSchema = z.object({
     name: z.string(),
     email: z.email(),
     image: z.string().nullish(),
+    emailVerified: z.boolean().default(false),
+    role: z.string().nullish(),
     createdAt: z.coerce.date(),
     updatedAt: z.coerce.date(),
   }),
 })
 
 export type AuthSession = z.infer<typeof sessionSchema>
+
+/**
+ * Mesma regra do backend: papel `superuser` com o e-mail confirmado. Só decide o
+ * que a interface exibe; quem autoriza as operações é sempre o backend.
+ */
+export function isSuperuser(
+  user: Pick<AuthSession["user"], "role" | "emailVerified">
+) {
+  return user.role === "superuser" && user.emailVerified
+}
 
 export function hasSessionToken(cookie: string) {
   return cookie

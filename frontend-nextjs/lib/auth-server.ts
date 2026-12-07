@@ -4,7 +4,7 @@ import { cache } from "react"
 import { headers } from "next/headers"
 import { redirect } from "next/navigation"
 import { serverGet } from "@/lib/api-server"
-import { hasSessionToken, readSession } from "@/lib/session"
+import { hasSessionToken, isSuperuser, readSession } from "@/lib/session"
 
 // Deduplica apenas dentro da renderização, sem compartilhar sessões entre usuários.
 export const getSession = cache(async () => {
@@ -25,5 +25,12 @@ export async function requireSession() {
       hasSessionToken(cookie) ? "/entrar?reason=session-expired" : "/entrar"
     )
   }
+  return session
+}
+
+/** Área do superusuário: quem não tem o papel volta para a seleção de empresas. */
+export async function requireSuperuser() {
+  const session = await requireSession()
+  if (!isSuperuser(session.user)) redirect("/empresas")
   return session
 }

@@ -90,7 +90,7 @@ export default function AuthLayout({
           </aside>
           <section
             style={transitionName("auth-content", "auth-shell-content")}
-            className="flex min-w-0 flex-col justify-center px-7 py-10 [--card:color-mix(in_oklab,var(--muted)_40%,transparent)] has-data-[auth-shell=wide]:px-5 has-data-[auth-shell=wide]:py-5 sm:p-12 sm:has-data-[auth-shell=wide]:p-6"
+            className="relative flex min-w-0 flex-col justify-center px-7 py-10 [--card:color-mix(in_oklab,var(--muted)_40%,transparent)] has-data-[auth-shell=wide]:px-5 has-data-[auth-shell=wide]:py-5 sm:p-12 sm:has-data-[auth-shell=wide]:p-6"
           >
             {children}
           </section>
