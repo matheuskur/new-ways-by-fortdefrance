@@ -33,6 +33,8 @@ pnpm db:generate   # SQL e snapshot após alterar schemas
 pnpm db:migrate    # aplica migrações no DATABASE_URL (não roda no startup)
 pnpm db:studio
 pnpm db:seed       # build + src/seed.ts
+pnpm superuser:grant <email>   # build + concede superusuário a uma conta confirmada
+pnpm superuser:revoke <email>  # build + revoga (nunca o último superusuário)
 pnpm auth:generate # referência em auth.generated.ts (ignorada pelo Git)
 pnpm auth:check    # valida o mapeamento Drizzle sem consultar o banco
 ```
@@ -48,13 +50,13 @@ As rotas do Better Auth (`/api/auth/*`) não entram neste arquivo.
 
 ## Autenticação e organizações
 
-Better Auth com adaptador Drizzle e sessões por cookie, montado em `/api/auth/*` antes dos parsers do Nest (`setupHttp`, `bodyParser: false`). CORS aceita cookies de `FRONTEND_URL`; verificações de origem e CSRF ficam ativas. Papéis padrão do plugin: `owner`, `admin` e `member`. Qualquer usuário autenticado pode criar uma organização.
+Better Auth com adaptador Drizzle e sessões por cookie, montado em `/api/auth/*` antes dos parsers do Nest (`setupHttp`, `bodyParser: false`). CORS aceita cookies de `FRONTEND_URL`; verificações de origem e CSRF ficam ativas. Papéis padrão do plugin: `owner`, `admin` e `member`. Nenhum usuário cria organizações pela rota nativa (`allowUserToCreateOrganization: false`): empresas são criadas pela área do superusuário.
 
 - Sessões duram 2 horas (`expiresIn: 7200`) e são renovadas a cada validação (`updateAge: 0`), com `Set-Cookie` inclusive nas rotas com `AuthGuard`.
 - O e-mail verificado é obrigatório para entrar e para aceitar convites, inclusive para o usuário do seed (no primeiro acesso, use "Reenviar e-mail" no login).
 - Não há guard global: rotas privadas usam `AuthGuard`. Operações por empresa validam o vínculo no banco a cada requisição, então um membro removido perde o acesso na requisição seguinte.
 
-Principais rotas nativas (contratos completos na documentação do Better Auth): `sign-up/email`, `sign-in/email`, `get-session`, `sign-out`, `send-verification-email`, `update-user` e `organization/{create,list,set-active,get-full-organization,update,list-members,invite-member,accept-invitation,update-member-role,remove-member}`.
+Principais rotas nativas (contratos completos na documentação do Better Auth): `sign-up/email`, `sign-in/email`, `get-session`, `sign-out`, `send-verification-email`, `update-user` e `organization/{list,set-active,get-full-organization,update,list-members,invite-member,accept-invitation,update-member-role,remove-member}`.
 
 ### E-mails de autenticação
 
@@ -106,6 +108,36 @@ Para S3 compatível local, use `S3_ENDPOINT` e `S3_FORCE_PATH_STYLE=true`. Na Ma
 
 `GET /organizations` (sessão obrigatória) retorna `[{ id, name, slug, role }]` das empresas do usuário, com `Cache-Control: private, no-store`. Dados, membros, cargos e convites usam as rotas nativas do plugin Organization; o `slug` é imutável. E-mail e endereço (até 500 caracteres) são campos adicionais da tabela `organization`.
 
+## Superusuário
+
+O papel global fica na coluna `user.role` (`user` ou `superuser`), exposto na sessão como `user.role`. É superusuário quem tem o papel **e** o e-mail confirmado; o `SuperuserGuard` relê a sessão do banco a cada requisição, então conceder ou revogar vale na seguinte. O campo tem `input: false`: o cadastro grava sempre `user`, e o `/update-user` recusa o campo.
+
+O papel é concedido de três formas, todas pela mesma regra (`SuperuserRolesService`):
+
+1. **Seed:** o usuário inicial (`INITIAL_USER_EMAIL`) recebe o papel em todo `pnpm db:seed`; o acesso só vale depois de confirmar o e-mail.
+2. **Área do superusuário:** concede a contas confirmadas e revoga, menos a si mesmo.
+3. **Linha de comando:** `pnpm superuser:grant <email>` e `pnpm superuser:revoke <email>` (`src/superuser-cli.ts`, fora da API).
+
+Nenhuma forma remove o último superusuário. Toda concessão ou revogação efetiva grava a auditoria e avisa por e-mail **todos** os superusuários (incluindo quem foi rebaixado); repetir uma concessão não muda nada nem avisa ninguém.
+
+Rotas (todas com `SuperuserGuard`: 401 sem sessão, 403 sem o papel; `Cache-Control: private, no-store`):
+
+| Método | Rota                                             | Uso                                                                      |
+| ------ | ------------------------------------------------ | ------------------------------------------------------------------------ |
+| GET    | `/superuser/organizations?search=`               | Empresas com o número de membros                                         |
+| GET    | `/superuser/organizations/:id`                   | Cadastro e membros (usuário com `id`, `name`, `email`, `emailVerified`)  |
+| POST   | `/superuser/organizations`                       | `{ name, slug, email, address, ownerEmail }`: cria com o dono confirmado |
+| PATCH  | `/superuser/organizations/:id`                   | `{ name?, email?, address? }`; o código é imutável                       |
+| POST   | `/superuser/organizations/:id/members`           | `{ email, role }`: adiciona conta confirmada, sem convite                |
+| PATCH  | `/superuser/organizations/:id/members/:memberId` | `{ role }`; a empresa sempre mantém um `owner`                           |
+| DELETE | `/superuser/organizations/:id/members/:memberId` | Remove o membro (204); nunca o último `owner`                            |
+| GET    | `/superuser/users?search=&page=`                 | Contas com dados restritos, vínculos e indicação de superusuário         |
+| GET    | `/superuser/superusers`                          | Superusuários com a última concessão (nula se feita fora do sistema)     |
+| PUT    | `/superuser/superusers`                          | `{ email }`: concede (204, idempotente)                                  |
+| DELETE | `/superuser/superusers/:id`                      | Revoga (204)                                                             |
+
+Criar empresa e adicionar membro usam ações de sistema do Better Auth (`auth.api.createOrganization`/`addMember` sem headers). Editar empresa, alterar cargo e remover membro são próprios, porque o plugin só os oferece a membros da empresa; rodam em transação com os vínculos bloqueados. Erros previsíveis devolvem `code` (`USER_NOT_VERIFIED`, `ALREADY_MEMBER`, `LAST_OWNER`, `LAST_SUPERUSER`, `SUPERUSER_SELF_REVOKE`...). O membro afetado recebe e-mail em cada operação. Todas as operações ficam em `superuser_audit_log` (autor, ação, empresa, usuário afetado e detalhes sem dados sensíveis).
+
 ## Taxas de cartão
 
 Catálogo por empresa: `tax_providers` (provedores, nome único por empresa, logo SVG opcional) e `tax_brands` (bandeiras com `channel`, `display_order`, logo SVG opcional e `rates` em JSONB `[{ installments, ratePercent }]`). Chaves estrangeiras compostas impedem relacionar registros de empresas diferentes. Provedores com bandeiras não podem ser excluídos.
@@ -129,7 +161,8 @@ Percentuais são strings com duas casas, de `0.00` a `99.99`. Não envie `organi
 `pnpm db:seed` compila e executa `src/seed.ts`, que roda em sequência, cada um em sua transação:
 
 1. Dados iniciais: usuário (`INITIAL_USER_*`, senha de 8 a 128 caracteres), empresa (`INITIAL_ORGANIZATION_*`) com o usuário como `owner` e "Outra Empresa" como `member`.
-2. Taxas: provedor InfinitePay com três bandeiras e 36 taxas em cada empresa.
+1. Superusuário: o usuário inicial recebe o papel `superuser` (com auditoria e aviso aos superusuários na primeira vez).
+1. Taxas: provedor InfinitePay com três bandeiras e 36 taxas em cada empresa.
 
 Reexecutar preserva contas, senhas, empresas, bandeiras e taxas existentes, criando apenas o que falta. Aplique as migrações antes; o seed não aplica migrações.
 

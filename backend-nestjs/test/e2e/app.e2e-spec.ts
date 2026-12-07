@@ -103,6 +103,22 @@ describe('API HTTP (persistência em memória e S3 simulado)', () => {
     return signup;
   };
 
+  let createAsSystem: (body: {
+    name: string;
+    slug: string;
+    userId: string;
+  }) => Promise<{ id: string }>;
+  // A rota nativa de criação está fechada: empresas nascem por ação de sistema,
+  // como faz a área do superusuário, com o usuário do agente como proprietário.
+  const createOrganization = async (
+    agent: ReturnType<typeof request.agent>,
+    body: { name: string; slug: string },
+  ) => {
+    const session = await agent.get('/api/auth/get-session').expect(200);
+    const userId: string = session.body.user.id;
+    return createAsSystem({ ...body, userId });
+  };
+
   beforeAll(async () => {
     vi.stubEnv('DATABASE_URL', 'postgresql://postgres:postgres@localhost:5432/test');
     vi.stubEnv('S3_REGION', 'us-east-1');
@@ -125,6 +141,7 @@ describe('API HTTP (persistência em memória e S3 simulado)', () => {
       database: memoryAdapter(store),
       rateLimit: { enabled: false },
     });
+    createAsSystem = (body) => auth.api.createOrganization({ body });
     const { AppModule } = await import('../../src/app.module.js');
     const module = await Test.createTestingModule({ imports: [AppModule] })
       .overrideProvider(CardFeesRepository)
@@ -296,18 +313,44 @@ describe('API HTTP (persistência em memória e S3 simulado)', () => {
       .expect(401);
   });
 
+  it('não permite definir o papel global pelo cadastro nem pelo /update-user', async () => {
+    const session = await owner.get('/api/auth/get-session').expect(200);
+    expect(session.body.user.role).toBe('user');
+    await request(app.getHttpServer())
+      .post('/api/auth/sign-up/email')
+      .set('Origin', 'http://localhost:3000')
+      .send({
+        name: 'Intruso',
+        email: 'intruder@example.com',
+        password: 'password123',
+        role: 'superuser',
+      })
+      .expect(200);
+    // O cadastro troca o valor enviado pelo padrão do campo.
+    expect(store.user.find((user) => user.email === 'intruder@example.com')?.role).toBe('user');
+    await owner
+      .post('/api/auth/update-user')
+      .set('Origin', 'http://localhost:3000')
+      .send({ role: 'superuser' })
+      .expect(400);
+    const after = await owner.get('/api/auth/get-session').expect(200);
+    expect(after.body.user.role).toBe('user');
+  });
+
   it('exige sessão e empresa ativa para consultar taxas', async () => {
     await request(app.getHttpServer()).get('/card-fees').expect(401);
     await owner.get('/card-fees').expect(403);
   });
 
   it('cria organização, lista e seleciona como ativa', async () => {
-    const created = await owner
+    // Nenhum usuário cria empresas pela rota nativa.
+    await owner
       .post('/api/auth/organization/create')
       .set('Origin', 'http://localhost:3000')
       .send({ name: 'Owner Org', slug: 'owner-org' })
-      .expect(200);
-    organizationId = created.body.id;
+      .expect(403);
+    const created = await createOrganization(owner, { name: 'Owner Org', slug: 'owner-org' });
+    organizationId = created.id;
     expect(organizationId).toBeTruthy();
     const list = await owner.get('/api/auth/organization/list').expect(200);
     expect(list.body).toEqual(
@@ -344,11 +387,9 @@ describe('API HTTP (persistência em memória e S3 simulado)', () => {
       email: 'inviter@example.com',
       password: 'test-password-123',
     });
-    const company = await inviter
-      .post('/api/auth/organization/create')
-      .set('Origin', 'http://localhost:3000')
-      .send({ name: 'Invite Org', slug: 'invite-org' })
-      .expect(200);
+    const company = {
+      body: await createOrganization(inviter, { name: 'Invite Org', slug: 'invite-org' }),
+    };
     const invite = (body: Record<string, unknown>) =>
       inviter
         .post('/api/auth/organization/invite-member')
@@ -584,12 +625,8 @@ describe('API HTTP (persistência em memória e S3 simulado)', () => {
       email: 'other@example.com',
       password: 'test-password-123',
     });
-    const otherOrg = await outsider
-      .post('/api/auth/organization/create')
-      .set('Origin', 'http://localhost:3000')
-      .send({ name: 'Other Org', slug: 'other-org' })
-      .expect(200);
-    foreignOrganizationId = otherOrg.body.id;
+    const otherOrg = await createOrganization(outsider, { name: 'Other Org', slug: 'other-org' });
+    foreignOrganizationId = otherOrg.id;
     await outsider
       .post('/api/auth/organization/set-active')
       .set('Origin', 'http://localhost:3000')

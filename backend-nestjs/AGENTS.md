@@ -9,6 +9,7 @@ Complementa o [AGENTS.md da raiz](../AGENTS.md). Configuração, rotas e fluxos 
 - Banco: `pnpm db:generate` após alterar schemas. Confira o banco de destino antes de `pnpm db:migrate`; não aplique migrações destrutivas sem autorização explícita.
 - Better Auth: após mudar plugins ou opções, rode `pnpm auth:generate`, distribua as mudanças de `auth.generated.ts` nos grupos de schema, gere a migração Drizzle e valide com `pnpm auth:check`.
 - Seeds: ficam em `src/shared/database/seeds/` e são chamados em sequência por `src/seed.ts` (`pnpm db:seed`). Não os registre na API.
+- Linha de comando: `src/superuser-cli.ts` (`pnpm superuser:grant|revoke <email>`) usa um módulo mínimo sem HTTP e mostra só mensagens previstas, nunca detalhes do banco.
 
 ## Arquitetura e código
 
@@ -41,6 +42,9 @@ Complementa o [AGENTS.md da raiz](../AGENTS.md). Configuração, rotas e fluxos 
 - Origens aceitas: `FRONTEND_URL` mais `EXTRA_FRONTEND_ORIGINS`, unidas por `frontendOrigins()` em `env.ts` e usadas no CORS e nos `trustedOrigins`. Cada origem extra recebe cookies de sessão com credenciais e passa pela verificação de CSRF, portanto amplia a superfície de ataque. Em produção, deixe a variável vazia ou use apenas origens HTTPS exatas sob controle do projeto; nunca aceite curingas, padrões, `null` ou origens de terceiros. A variável existe para desenvolvimento local, como o build de produção do frontend em `http://localhost:3001`.
 - `BETTER_AUTH_URL` e `BETTER_AUTH_SECRET` (mínimo 32 caracteres) são validados no ConfigModule. Não use o JWT legado para validar sessões.
 - Não há guard global: proteja controllers privados com `AuthGuard` e obtenha a sessão pelo decorator `Session`. Reutilize os tipos inferidos do Better Auth.
+- Superusuário: papel em `user.role`, decidido somente por `isSuperuser` (`src/modules/superuser/superuser-access.ts`: papel `superuser` e e-mail confirmado). Rotas da área usam `SuperuserGuard`. Conceder ou revogar passa sempre pelo `SuperuserRolesService` (tela, `src/superuser-cli.ts` e seed), que mantém ao menos um superusuário, grava a auditoria e avisa todos os superusuários. Não altere `user.role` por outro caminho nem dê `input: true` ao campo.
+- Exceção à regra de não duplicar fluxos de membros: editar empresa, alterar cargo e remover membro pela área do superusuário são próprios (`SuperuserRepository`), porque o Better Auth só os oferece a membros. Reproduzem as regras do plugin (papéis `owner`/`admin`/`member`, código imutável, ao menos um `owner`) em transação com os vínculos bloqueados, e chamam explicitamente os efeitos dos hooks (e-mails). Criar empresa e adicionar membro usam as ações de sistema `auth.api.createOrganization`/`addMember` sem headers; a rota nativa de criação fica fechada (`allowUserToCreateOrganization: false`).
+- A área do superusuário expõe de usuários apenas `id`, `name`, `email`, `emailVerified`, data de cadastro, vínculos e papel; nunca sessões, IP, user agent, contas, tokens ou senha. Toda operação da área grava `superuser_audit_log` (na mesma transação quando a operação é própria).
 - Operações por empresa: chame `OrganizationAccessService.requireActiveOrganization(session)` no service antes de acessar dados. O vínculo é consultado no banco a cada operação; não confie apenas em `activeOrganizationId` nem aceite a empresa no DTO.
 - Repositories recebem o `organizationId` validado e o aplicam na criação e nos filtros de leitura, atualização e exclusão. Verifique papéis quando a operação exigir (por exemplo, owner/admin para editar).
 

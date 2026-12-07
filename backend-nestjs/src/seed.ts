@@ -6,6 +6,9 @@ import { DatabaseService } from './shared/database/database.service.js';
 import { SeedsModule } from './shared/database/seeds/seeds.module.js';
 import { InitialSeedService } from './shared/database/seeds/initial-seed.service.js';
 import { seedCardFees } from './shared/database/seeds/card-fees.seed.js';
+import { ConfigService } from '@nestjs/config';
+import type { Environment } from './shared/config/env.js';
+import { SuperuserRolesService } from './modules/superuser/superuser-roles.service.js';
 
 let app: INestApplicationContext | undefined;
 try {
@@ -17,6 +20,17 @@ try {
   const initialChanged = await app.get(InitialSeedService).run();
   console.info(
     initialChanged ? 'Dados iniciais criados ou atualizados.' : 'Dados iniciais já cadastrados.',
+  );
+  // O usuário inicial é superusuário; o acesso só vale depois de confirmar o e-mail.
+  const initialEmail = app
+    .get<ConfigService<Environment, true>>(ConfigService)
+    .get('INITIAL_USER_EMAIL', { infer: true });
+  if (!initialEmail) throw new Error('INITIAL_USER_EMAIL ausente.');
+  const promoted = await app.get(SuperuserRolesService).grant(initialEmail, { kind: 'seed' });
+  console.info(
+    promoted === 'granted'
+      ? 'Usuário inicial promovido a superusuário.'
+      : 'Usuário inicial já é superusuário.',
   );
   const database = app.get(DatabaseService);
   const organizations = await database.db.select({ id: organization.id }).from(organization);

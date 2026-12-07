@@ -25,6 +25,8 @@
     "db:migrate": "drizzle-kit migrate",
     "db:studio": "drizzle-kit studio",
     "db:seed": "pnpm run build && node dist/seed.js",
+    "superuser:grant": "pnpm run build && node dist/superuser-cli.js grant",
+    "superuser:revoke": "pnpm run build && node dist/superuser-cli.js revoke",
     "auth:generate": "auth generate --config ./auth.cli.ts --adapter drizzle --dialect postgresql --output ./auth.generated.ts --yes",
     "auth:check": "auth check schema --config ./auth.cli.ts"
   },

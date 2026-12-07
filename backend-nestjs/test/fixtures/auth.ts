@@ -9,6 +9,7 @@ export const authSession: AuthSession = {
     createdAt: new Date(),
     updatedAt: new Date(),
     image: null,
+    role: 'user',
   },
   session: {
     id: 'session-test',

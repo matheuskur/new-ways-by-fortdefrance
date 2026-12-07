@@ -74,6 +74,18 @@ export function createAuthOptions(
         }
       }),
     },
+    user: {
+      additionalFields: {
+        // Papel global no sistema. `input: false` impede defini-lo pelo cadastro ou pelo
+        // /update-user: só o SuperuserRoleService (tela, linha de comando e seed) o altera.
+        role: {
+          type: 'string',
+          required: false,
+          defaultValue: 'user',
+          input: false,
+        },
+      },
+    },
     session: {
       expiresIn: 2 * 60 * 60,
       updateAge: 0,
@@ -81,6 +93,8 @@ export function createAuthOptions(
     },
     plugins: [
       organization({
+        // Empresas são criadas somente pela área do superusuário (ação de sistema).
+        allowUserToCreateOrganization: false,
         requireEmailVerificationOnInvitation: true,
         // Convidar novamente cancela o convite pendente e envia um novo e-mail.
         cancelPendingInvitationsOnReInvite: true,

@@ -92,6 +92,13 @@
       "when": 1793587029034,
       "tag": "0012_tax_brands_drop_seed_key",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1796606875327,
+      "tag": "0013_superuser",
+      "breakpoints": true
     }
   ]
 }
