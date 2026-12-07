@@ -5,6 +5,7 @@ import { Check, Copy } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { toastManager } from "@/components/ui/toast"
+import { RadioCodeDigits } from "./radio-code-digits"
 
 export function RadioCodeResult({ code }: { code: string | null }) {
   const [copied, setCopied] = useState(false)
@@ -43,10 +44,10 @@ export function RadioCodeResult({ code }: { code: string | null }) {
         </p>
         {code ? (
           <>
-            <p className="pl-[0.3em] text-4xl font-bold tracking-[0.3em] tabular-nums select-all">
-              {code}
-            </p>
+            <RadioCodeDigits key={code} code={code} />
             <Button
+              className="animate-in duration-300 fade-in-0 fill-mode-both slide-in-from-bottom-1 motion-reduce:animate-none"
+              style={{ animationDelay: "320ms" }}
               variant="outline"
               size="sm"
               onClick={() => void copy()}
