@@ -1,7 +1,7 @@
 import { Inject, Injectable, ConflictException, NotFoundException } from '@nestjs/common';
 import { CardFeesRepository } from './card-fees.repository.js';
 import { catalogResponseSchema, taxBrandsSchema } from './dto/card-fees.dto.js';
-import { toProviderResponse, toBrandResponse, toRates } from './card-fees.mapper.js';
+import { authorIds, toProviderResponse, toBrandResponse, toRates } from './card-fees.mapper.js';
 import type { AuthSession } from '../auth/auth.factory.js';
 import { OrganizationAccessService } from '../organization/organization-access.service.js';
 import type { ProviderInput, BrandInput } from './dto/card-fees.dto.js';
@@ -36,9 +36,10 @@ export class CardFeesService {
       this.repository.listProviders(organizationId),
       this.repository.listBrands(organizationId),
     ]);
+    const names = await this.repository.findUserNames(authorIds([...providers, ...brands]));
     return catalogResponseSchema.parse({
-      providers: providers.map(toProviderResponse),
-      brands: brands.map(toBrandResponse),
+      providers: providers.map((provider) => toProviderResponse(provider, names)),
+      brands: brands.map((brand) => toBrandResponse(brand, names)),
     });
   }
 
@@ -48,7 +49,7 @@ export class CardFeesService {
       this.repository.saveProvider(organizationId, data, session.user.id, id),
     );
     if (!result) throw new NotFoundException('Provedor não encontrado nesta empresa.');
-    return toProviderResponse(result);
+    return toProviderResponse(result, await this.repository.findUserNames(authorIds([result])));
   }
 
   async saveBrand(data: BrandInput, session: AuthSession, id?: string) {
@@ -60,7 +61,7 @@ export class CardFeesService {
       this.repository.saveBrand(organizationId, values, session.user.id, id),
     );
     if (!result) throw new NotFoundException('Bandeira não encontrada nesta empresa.');
-    return toBrandResponse(result);
+    return toBrandResponse(result, await this.repository.findUserNames(authorIds([result])));
   }
 
   async reorderBrands(providerId: string, brandIds: string[], session: AuthSession) {

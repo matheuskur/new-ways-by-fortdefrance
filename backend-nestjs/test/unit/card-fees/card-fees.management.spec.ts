@@ -13,8 +13,17 @@ import { authSession } from '../../fixtures/auth.js';
 const id = '019a1234-5678-7000-8000-123456789abc';
 const createdAt = new Date('2026-01-01T10:00:00.000Z');
 const updatedAt = new Date('2026-02-01T12:30:00.000Z');
-const dates = { createdAt, updatedAt };
-const isoDates = { createdAt: createdAt.toISOString(), updatedAt: updatedAt.toISOString() };
+const dates = { createdAt, updatedAt, createdBy: 'user-1', updatedBy: 'user-2' };
+const authors = new Map([
+  ['user-1', 'Ana Souza'],
+  ['user-2', 'Bruno Lima'],
+]);
+const isoDates = {
+  createdAt: createdAt.toISOString(),
+  updatedAt: updatedAt.toISOString(),
+  createdBy: { id: 'user-1', name: 'Ana Souza' },
+  updatedBy: { id: 'user-2', name: 'Bruno Lima' },
+};
 const logo = '<svg xmlns="http://www.w3.org/2000/svg"></svg>';
 const provider = { name: 'InfinitePay', logo };
 const data = {
@@ -36,6 +45,7 @@ function setup() {
     saveBrand: vi.fn(),
     listProviders: vi.fn().mockResolvedValue([]),
     listBrands: vi.fn().mockResolvedValue([]),
+    findUserNames: vi.fn().mockResolvedValue(authors),
   };
   const access = {
     requireActiveOrganization: vi.fn().mockResolvedValue('org-test'),
@@ -152,6 +162,26 @@ describe('Respostas com registros completos do Drizzle', () => {
       providers: [{ id, ...provider, ...isoDates }],
       brands: [expectedBrand],
     });
+  });
+
+  it('busca os nomes dos autores uma vez e devolve autoria nula sem conta ou sem registro', async () => {
+    const { repository, service } = setup();
+    repository.listProviders.mockResolvedValue([
+      providerRow,
+      { ...providerRow, createdBy: null, updatedBy: 'removida' },
+    ]);
+    repository.listBrands.mockResolvedValue([brandRow]);
+    repository.findUserNames.mockResolvedValue(new Map([['user-1', 'Ana Souza']]));
+
+    const { providers, brands } = await service.catalog(authSession);
+    expect(repository.findUserNames).toHaveBeenCalledTimes(1);
+    expect(repository.findUserNames).toHaveBeenCalledWith(['user-1', 'user-2', 'removida']);
+    expect(providers[0]).toMatchObject({
+      createdBy: { id: 'user-1', name: 'Ana Souza' },
+      updatedBy: null,
+    });
+    expect(providers[1]).toMatchObject({ createdBy: null, updatedBy: null });
+    expect(brands[0]?.createdBy).toEqual({ id: 'user-1', name: 'Ana Souza' });
   });
 
   it('retorna os contratos públicos após criar e editar provedores e bandeiras', async () => {

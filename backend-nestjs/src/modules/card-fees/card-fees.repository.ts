@@ -1,7 +1,8 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { and, asc, eq } from 'drizzle-orm';
+import { and, asc, eq, inArray } from 'drizzle-orm';
 import type { BrandInput, ProviderInput } from './dto/card-fees.dto.js';
 import { DatabaseService } from '../../shared/database/database.service.js';
+import { user } from '../../shared/database/schemas/auth.schema.js';
 import { taxProviders, taxBrands } from '../../shared/database/schemas/taxes.schema.js';
 
 @Injectable()
@@ -40,6 +41,8 @@ export class CardFeesRepository {
         logo: taxProviders.logo,
         createdAt: taxProviders.createdAt,
         updatedAt: taxProviders.updatedAt,
+        createdBy: taxProviders.createdBy,
+        updatedBy: taxProviders.updatedBy,
       })
       .from(taxProviders)
       .where(eq(taxProviders.organizationId, organizationId))
@@ -131,6 +134,19 @@ export class CardFeesRepository {
 
       return 'ok' as const;
     });
+  }
+
+  /**
+   * Nomes dos autores para exibir a autoria. Inclui contas excluídas logicamente,
+   * que continuam no banco. Ids sem conta (autoria sem chave estrangeira) ficam de fora.
+   */
+  async findUserNames(ids: readonly string[]): Promise<Map<string, string>> {
+    if (ids.length === 0) return new Map();
+    const rows = await this.database.db
+      .select({ id: user.id, name: user.name })
+      .from(user)
+      .where(inArray(user.id, [...ids]));
+    return new Map(rows.map((row) => [row.id, row.name]));
   }
 
   async hasProviderBrands(organizationId: string, providerId: string) {

@@ -35,8 +35,19 @@ describe('Gerenciamento HTTP de taxas', () => {
   let revoked = false;
   const createdAt = new Date('2026-01-01T10:00:00.000Z');
   const updatedAt = new Date('2026-02-01T12:30:00.000Z');
-  const audit = { organizationId: 'org-test', createdAt, updatedAt };
-  const isoDates = { createdAt: createdAt.toISOString(), updatedAt: updatedAt.toISOString() };
+  const audit = {
+    organizationId: 'org-test',
+    createdAt,
+    updatedAt,
+    createdBy: 'owner',
+    updatedBy: 'gone',
+  };
+  const isoDates = {
+    createdAt: createdAt.toISOString(),
+    updatedAt: updatedAt.toISOString(),
+    createdBy: { id: 'owner', name: 'Dona da Empresa' },
+    updatedBy: null,
+  };
   const repository = {
     reorderBrands: vi.fn(
       async (organizationId: string, id: string, ids: string[], _actor: string) =>
@@ -79,6 +90,10 @@ describe('Gerenciamento HTTP de taxas', () => {
         organizationId === 'org-test' && (!id || id === brandId)
           ? { ...audit, ...data, id: id ?? brandId }
           : undefined,
+    ),
+    findUserNames: vi.fn(
+      async (ids: readonly string[]) =>
+        new Map(ids.filter((id) => id === 'owner').map((id) => [id, 'Dona da Empresa'])),
     ),
   };
 
@@ -136,6 +151,7 @@ describe('Gerenciamento HTTP de taxas', () => {
     expect(Object.keys(response.body.brands[0]).sort()).toEqual([
       'channel',
       'createdAt',
+      'createdBy',
       'displayOrder',
       'id',
       'logo',
@@ -143,6 +159,7 @@ describe('Gerenciamento HTTP de taxas', () => {
       'providerId',
       'rates',
       'updatedAt',
+      'updatedBy',
     ]);
     expect(Object.keys(response.body.brands[0].rates[0]).sort()).toEqual([
       'installments',

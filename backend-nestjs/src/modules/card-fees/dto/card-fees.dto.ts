@@ -35,8 +35,15 @@ export const brandInputSchema = z.strictObject({
 
 const providerSchema = providerInputSchema.extend({ id: z.uuidv7() });
 const brandSchema = brandInputSchema.extend({ id: z.uuidv7() });
-// Datas de auditoria (ISO 8601) exibidas nos modais de gerenciamento.
-const auditSchema = z.object({ createdAt: z.iso.datetime(), updatedAt: z.iso.datetime() });
+// Autor do registro: nulo em linhas anteriores à autoria e em ações de sistema (seed).
+const authorSchema = z.object({ id: z.string(), name: z.string() }).nullable();
+// Datas e autoria exibidas nos modais de gerenciamento (datas em ISO 8601).
+const auditSchema = z.object({
+  createdAt: z.iso.datetime(),
+  updatedAt: z.iso.datetime(),
+  createdBy: authorSchema,
+  updatedBy: authorSchema,
+});
 
 export const providerResponseSchema = providerSchema.extend(auditSchema.shape);
 export const brandResponseSchema = brandSchema.extend(auditSchema.shape);
@@ -61,6 +68,7 @@ export const reorderBrandsSchema = z.strictObject({
     .refine((ids) => new Set(ids).size === ids.length, 'Não repita bandeiras na ordenação.'),
 });
 
+export type Author = z.infer<typeof authorSchema>;
 export type TaxRate = z.infer<typeof taxRateSchema>;
 export type ProviderInput = z.infer<typeof providerInputSchema>;
 export type BrandInput = z.infer<typeof brandInputSchema>;
