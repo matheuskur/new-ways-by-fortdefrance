@@ -1,13 +1,13 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { and, asc, count, desc, eq, ilike, inArray, ne, or, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, ilike, inArray, isNotNull, isNull, ne, or, sql } from 'drizzle-orm';
 import { DatabaseService } from '../../shared/database/database.service.js';
-import { user, type UserRole } from '../../shared/database/schemas/auth.schema.js';
+import { session, user, type UserRole } from '../../shared/database/schemas/auth.schema.js';
 import { member, organization } from '../../shared/database/schemas/organization.schema.js';
 import {
   superuserAuditLog,
   type SuperuserAuditAction,
 } from '../../shared/database/schemas/superuser.schema.js';
-import type { MemberRole, UpdateOrganizationInput } from './dto/superuser.dto.js';
+import type { MemberRole, UpdateOrganizationInput, UserStatus } from './dto/superuser.dto.js';
 
 export type AuditEntry = {
   actor: string;
@@ -18,6 +18,11 @@ export type AuditEntry = {
 };
 
 type Transaction = Parameters<Parameters<DatabaseService['db']['transaction']>[0]>[0];
+
+/** Serializa alterações de papel e exclusões de conta (regra do último superusuário). */
+const roleLock = sql`select pg_advisory_xact_lock(hashtext('superuser-role'))`;
+
+const activeUser = isNull(user.deletedAt);
 
 export function hasOwnerRole(role: string) {
   return role.split(',').some((value) => value.trim() === 'owner');
@@ -178,21 +183,31 @@ export class SuperuserRepository {
 
   private lockMembers(tx: Transaction, organizationId: string) {
     return tx
-      .select({ id: member.id, userId: member.userId, role: member.role })
+      .select({
+        id: member.id,
+        userId: member.userId,
+        role: member.role,
+        active: sql<boolean>`${user.deletedAt} is null`,
+      })
       .from(member)
+      .innerJoin(user, eq(member.userId, user.id))
       .where(eq(member.organizationId, organizationId))
-      .for('update');
+      .for('update', { of: member });
   }
 
-  private hasOtherOwner(members: { id: string; role: string }[], memberId: string) {
-    return members.some((row) => row.id !== memberId && hasOwnerRole(row.role));
+  /** Conta excluída não vale como proprietário: a empresa precisa de um ativo. */
+  private hasOtherOwner(
+    members: { id: string; role: string; active: boolean }[],
+    memberId: string,
+  ) {
+    return members.some((row) => row.id !== memberId && row.active && hasOwnerRole(row.role));
   }
 
   // Usuários
 
   async findUserByEmail(email: string) {
     const [row] = await this.db
-      .select({ ...restrictedUser, role: user.role })
+      .select({ ...restrictedUser, role: user.role, deletedAt: user.deletedAt })
       .from(user)
       .where(eq(user.email, email))
       .limit(1);
@@ -201,20 +216,33 @@ export class SuperuserRepository {
 
   async findUserById(id: string) {
     const [row] = await this.db
-      .select({ ...restrictedUser, role: user.role })
+      .select({ ...restrictedUser, role: user.role, deletedAt: user.deletedAt })
       .from(user)
       .where(eq(user.id, id))
       .limit(1);
     return row;
   }
 
-  async listUsers(search: string | undefined, page: number, pageSize: number) {
-    const filter = search
-      ? or(ilike(user.name, contains(search)), ilike(user.email, contains(search)))
-      : undefined;
+  async listUsers(
+    search: string | undefined,
+    status: UserStatus,
+    page: number,
+    pageSize: number,
+  ) {
+    const filter = and(
+      search
+        ? or(ilike(user.name, contains(search)), ilike(user.email, contains(search)))
+        : undefined,
+      status === 'active' ? activeUser : status === 'deleted' ? isNotNull(user.deletedAt) : undefined,
+    );
     const [users, [totals]] = await Promise.all([
       this.db
-        .select({ ...restrictedUser, role: user.role, createdAt: user.createdAt })
+        .select({
+          ...restrictedUser,
+          role: user.role,
+          createdAt: user.createdAt,
+          deletedAt: user.deletedAt,
+        })
         .from(user)
         .where(filter)
         .orderBy(asc(user.name), asc(user.id))
@@ -247,7 +275,7 @@ export class SuperuserRepository {
     const superusers = await this.db
       .select(restrictedUser)
       .from(user)
-      .where(eq(user.role, 'superuser'))
+      .where(and(eq(user.role, 'superuser'), activeUser))
       .orderBy(asc(user.name), asc(user.id));
     const grants = superusers.length
       ? await this.db
@@ -276,7 +304,7 @@ export class SuperuserRepository {
     return this.db
       .select({ name: user.name, email: user.email })
       .from(user)
-      .where(and(eq(user.role, 'superuser'), eq(user.emailVerified, true)));
+      .where(and(eq(user.role, 'superuser'), eq(user.emailVerified, true), activeUser));
   }
 
   /**
@@ -285,7 +313,7 @@ export class SuperuserRepository {
    */
   setRole(userId: string, role: UserRole, audit: AuditEntry) {
     return this.db.transaction(async (tx) => {
-      await tx.execute(sql`select pg_advisory_xact_lock(hashtext('superuser-role'))`);
+      await tx.execute(roleLock);
       const [target] = await tx
         .select({ role: user.role })
         .from(user)
@@ -297,12 +325,123 @@ export class SuperuserRepository {
         const [others] = await tx
           .select({ total: count() })
           .from(user)
-          .where(and(eq(user.role, 'superuser'), ne(user.id, userId)));
+          .where(and(eq(user.role, 'superuser'), ne(user.id, userId), activeUser));
         if (!others?.total) return 'last-superuser' as const;
       }
       await tx.update(user).set({ role }).where(eq(user.id, userId));
       await this.insertAudit({ ...audit, targetUserId: userId }, tx);
       return 'ok' as const;
     });
+  }
+
+  // Exclusão lógica
+
+  /**
+   * Marca a conta como excluída. Recusa quem é o único proprietário ativo de
+   * alguma empresa e, para superusuário, o último ativo; nesse caso o papel é
+   * revogado na mesma transação. O lock consultivo serializa exclusões e
+   * alterações de papel, e os vínculos das empresas ficam bloqueados.
+   * As sessões são apagadas depois, por `deleteSessions`, fora da transação.
+   */
+  softDeleteUser(userId: string, actorId: string, audit: Pick<AuditEntry, 'actor'>) {
+    return this.db.transaction(async (tx) => {
+      await tx.execute(roleLock);
+      const [target] = await tx
+        .select({ role: user.role, deletedAt: user.deletedAt })
+        .from(user)
+        .where(eq(user.id, userId))
+        .for('update');
+      if (!target) return { status: 'not-found' as const };
+      if (target.deletedAt) return { status: 'already-deleted' as const };
+
+      const soleOwnerOf = await this.organizationsWithoutOtherOwner(tx, userId);
+      if (soleOwnerOf.length) return { status: 'sole-owner' as const, organizations: soleOwnerOf };
+
+      const wasSuperuser = target.role === 'superuser';
+      if (wasSuperuser) {
+        const [others] = await tx
+          .select({ total: count() })
+          .from(user)
+          .where(and(eq(user.role, 'superuser'), ne(user.id, userId), activeUser));
+        if (!others?.total) return { status: 'last-superuser' as const };
+      }
+
+      await tx
+        .update(user)
+        .set({ deletedAt: new Date(), deletedBy: actorId, ...(wasSuperuser && { role: 'user' }) })
+        .where(eq(user.id, userId));
+      if (wasSuperuser)
+        await this.insertAudit(
+          { ...audit, action: 'superuser.revoke', targetUserId: userId, details: { reason: 'user.delete' } },
+          tx,
+        );
+      await this.insertAudit({ ...audit, action: 'user.delete', targetUserId: userId }, tx);
+      return { status: 'ok' as const, wasSuperuser };
+    });
+  }
+
+  /** Remove a marca de exclusão. O papel não volta: a conta retorna como usuário comum. */
+  restoreUser(userId: string, audit: Pick<AuditEntry, 'actor'>) {
+    return this.db.transaction(async (tx) => {
+      const [target] = await tx
+        .select({ deletedAt: user.deletedAt })
+        .from(user)
+        .where(eq(user.id, userId))
+        .for('update');
+      if (!target) return 'not-found' as const;
+      if (!target.deletedAt) return 'not-deleted' as const;
+      await tx.update(user).set({ deletedAt: null, deletedBy: null }).where(eq(user.id, userId));
+      await this.insertAudit({ ...audit, action: 'user.restore', targetUserId: userId }, tx);
+      return 'ok' as const;
+    });
+  }
+
+  /** Encerra todas as sessões da conta. Chamado após o commit da exclusão. */
+  async deleteSessions(userId: string) {
+    await this.db.delete(session).where(eq(session.userId, userId));
+  }
+
+  /** Empresas em que a conta é proprietária e nenhum outro proprietário ativo existe. */
+  private async organizationsWithoutOtherOwner(tx: Transaction, userId: string) {
+    const owned = (
+      await tx
+        .select({ organizationId: member.organizationId, role: member.role })
+        .from(member)
+        .where(eq(member.userId, userId))
+    ).filter((row) => hasOwnerRole(row.role));
+    if (!owned.length) return [];
+    const ids = owned.map((row) => row.organizationId);
+    // Bloqueia os vínculos, como nas alterações de cargo, antes de contar os proprietários.
+    const others = await tx
+      .select({ organizationId: member.organizationId, userId: member.userId, role: member.role })
+      .from(member)
+      .where(and(inArray(member.organizationId, ids), ne(member.userId, userId)))
+      .for('update');
+    const otherOwnerIds = [
+      ...new Set(others.filter((row) => hasOwnerRole(row.role)).map((row) => row.userId)),
+    ];
+    const activeOwners = otherOwnerIds.length
+      ? new Set(
+          (
+            await tx
+              .select({ id: user.id })
+              .from(user)
+              .where(and(inArray(user.id, otherOwnerIds), activeUser))
+          ).map((row) => row.id),
+        )
+      : new Set<string>();
+    const covered = new Set(
+      others
+        .filter((row) => hasOwnerRole(row.role) && activeOwners.has(row.userId))
+        .map((row) => row.organizationId),
+    );
+    const missing = ids.filter((id) => !covered.has(id));
+    if (!missing.length) return [];
+    const names = await tx
+      .select({ name: organization.name })
+      .from(organization)
+      .where(inArray(organization.id, missing))
+      .orderBy(asc(organization.name));
+    return names.map((row) => row.name);
   }
 }

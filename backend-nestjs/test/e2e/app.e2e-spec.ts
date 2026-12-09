@@ -897,6 +897,82 @@ describe('API HTTP (persistência em memória e S3 simulado)', () => {
       .expect(200);
   });
 
+  it('bloqueia todo acesso de uma conta excluída e libera de novo ao restaurar', async () => {
+    const credentials = { email: 'deleted@example.com', password: 'test-password-123' };
+    const agent = request.agent(app.getHttpServer());
+    await signUpVerified(agent, { name: 'Deleted', ...credentials });
+    const session = await agent.get('/api/auth/get-session').expect(200);
+    // A marca de exclusão não sai nas respostas.
+    expect(session.body.user).not.toHaveProperty('deletedAt');
+    expect(session.body.user).not.toHaveProperty('deletedBy');
+
+    // O que a área do superusuário faz: marca a conta e, depois, apaga as sessões.
+    const stored = store.user.find((entry) => entry.email === credentials.email)!;
+    stored.deletedAt = new Date();
+    stored.deletedBy = 'superuser-actor';
+    store.session = store.session.filter((entry) => entry.userId !== stored.id);
+    await agent.get('/api/auth/get-session').expect(200).expect('null');
+    await agent.get('/card-fees').expect(401);
+
+    const signIn = () =>
+      request(app.getHttpServer())
+        .post('/api/auth/sign-in/email')
+        .set('Origin', 'http://localhost:3000')
+        .send(credentials);
+    const refused = await signIn().expect(403);
+    expect(refused.body.code).toBe('ACCOUNT_DELETED');
+    expect(store.session.some((entry) => entry.userId === stored.id)).toBe(false);
+
+    // Redefinição de senha e novo link: mesma resposta, sem e-mail.
+    const resets = emails.sendPasswordReset.mock.calls.length;
+    const verifications = emails.sendEmailVerification.mock.calls.length;
+    await request(app.getHttpServer())
+      .post('/api/auth/request-password-reset')
+      .set('Origin', 'http://localhost:3000')
+      .send({ email: credentials.email })
+      .expect(200);
+    expect(emails.sendPasswordReset).toHaveBeenCalledTimes(resets);
+    stored.emailVerified = false;
+    await request(app.getHttpServer())
+      .post('/api/auth/send-verification-email')
+      .set('Origin', 'http://localhost:3000')
+      .send({ email: credentials.email })
+      .expect(200)
+      .expect({ status: true });
+    expect(emails.sendEmailVerification).toHaveBeenCalledTimes(verifications);
+    stored.emailVerified = true;
+
+    // Convite para a conta excluída é recusado antes de qualquer e-mail.
+    const invitations = emails.sendInvitation.mock.calls.length;
+    const invite = await owner
+      .post('/api/auth/organization/invite-member')
+      .set('Origin', 'http://localhost:3000')
+      .send({ email: credentials.email, role: 'member', organizationId })
+      .expect(400);
+    expect(invite.body.code).toBe('USER_DELETED');
+    expect(emails.sendInvitation).toHaveBeenCalledTimes(invitations);
+
+    // Restaurada, a conta volta a entrar.
+    stored.deletedAt = null;
+    stored.deletedBy = null;
+    await signIn().expect(200);
+  });
+
+  it('não cria sessão pela confirmação de e-mail de uma conta excluída', async () => {
+    const email = 'deleted-unverified@example.com';
+    await request(app.getHttpServer())
+      .post('/api/auth/sign-up/email')
+      .set('Origin', 'http://localhost:3000')
+      .send({ name: 'Pending', email, password: 'test-password-123' })
+      .expect(200);
+    const stored = store.user.find((entry) => entry.email === email)!;
+    stored.deletedAt = new Date();
+    const agent = request.agent(app.getHttpServer());
+    await agent.get(`/api/auth/verify-email?token=${verificationToken(email)}`);
+    expect(store.session.some((entry) => entry.userId === stored.id)).toBe(false);
+    await agent.get('/api/auth/get-session').expect(200).expect('null');
+  });
+
   it('revoga acesso após remover vínculo e encerra a sessão no logout', async () => {
     const otherMember = store.member.find(
       (member) => member.organizationId === organizationId && member.role === 'member',

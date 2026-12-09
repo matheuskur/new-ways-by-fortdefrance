@@ -48,6 +48,7 @@ export class SuperuserRolesService {
   async grant(email: string, actor: RoleActor): Promise<RoleChangeResult> {
     const target = await this.repository.findUserByEmail(email.trim().toLowerCase());
     if (!target) throw superuserErrors.userNotFound();
+    if (target.deletedAt) throw superuserErrors.userDeleted();
     if (!target.emailVerified && actor.kind !== 'seed') throw superuserErrors.userNotVerified();
     const result = await this.repository.setRole(target.id, 'superuser', {
       actor: actorName(actor),

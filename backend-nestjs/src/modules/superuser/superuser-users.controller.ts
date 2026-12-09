@@ -7,6 +7,7 @@ import {
   HttpCode,
   Inject,
   Param,
+  Post,
   Put,
   Query,
   UseGuards,
@@ -53,6 +54,32 @@ export class SuperuserUsersController {
   @ApiOkResponse({ standardSchema: userListResponseSchema })
   listUsers(@Query({ schema: userListQuerySchema }) query: UserListQuery) {
     return this.users.list(query);
+  }
+
+  @Delete('users/:id')
+  @HttpCode(204)
+  @ApiOperation({ summary: 'Excluir conta (exclusão lógica, restaurável)' })
+  @ApiNoContentResponse({ description: 'Conta excluída e sessões encerradas.' })
+  @ApiConflictResponse({
+    description: 'Conta já excluída, única proprietária de empresa ou último superusuário.',
+  })
+  async deleteUser(
+    @Param({ schema: userIdParamsSchema }) params: UserIdParams,
+    @Session() session: AuthSession,
+  ) {
+    await this.users.softDelete(params.id, session);
+  }
+
+  @Post('users/:id/restore')
+  @HttpCode(204)
+  @ApiOperation({ summary: 'Restaurar conta excluída, sem o papel de superusuário' })
+  @ApiNoContentResponse({ description: 'Conta restaurada.' })
+  @ApiConflictResponse({ description: 'A conta não está excluída.' })
+  async restoreUser(
+    @Param({ schema: userIdParamsSchema }) params: UserIdParams,
+    @Session() session: AuthSession,
+  ) {
+    await this.users.restore(params.id, session);
   }
 
   @Get('superusers')

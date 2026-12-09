@@ -165,6 +165,7 @@ export class SuperuserOrganizationsService {
   private async requireVerifiedUser(email: string) {
     const target = await this.repository.findUserByEmail(email);
     if (!target) throw superuserErrors.userNotFound();
+    if (target.deletedAt) throw superuserErrors.userDeleted();
     if (!target.emailVerified) throw superuserErrors.userNotVerified();
     return target;
   }

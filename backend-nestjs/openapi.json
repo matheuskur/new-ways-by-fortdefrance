@@ -2403,6 +2403,20 @@
           },
           {
             "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "default": "all",
+              "enum": [
+                "all",
+                "active",
+                "deleted"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
             "name": "page",
             "required": false,
             "schema": {
@@ -2442,6 +2456,12 @@
                         "properties": {
                           "createdAt": {
                             "format": "date-time",
+                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                            "type": "string"
+                          },
+                          "deletedAt": {
+                            "format": "date-time",
+                            "nullable": true,
                             "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
                             "type": "string"
                           },
@@ -2497,6 +2517,7 @@
                           "emailVerified",
                           "isSuperuser",
                           "createdAt",
+                          "deletedAt",
                           "memberships"
                         ],
                         "type": "object"
@@ -2529,6 +2550,86 @@
           }
         ],
         "summary": "Listar usuários com dados restritos",
+        "tags": [
+          "Superusuário"
+        ]
+      }
+    },
+    "/superuser/users/{id}": {
+      "delete": {
+        "operationId": "SuperuserUsersController_deleteUser",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 200,
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Conta excluída e sessões encerradas."
+          },
+          "401": {
+            "description": "Sessão ausente ou expirada."
+          },
+          "403": {
+            "description": "Acesso restrito a superusuários."
+          },
+          "409": {
+            "description": "Conta já excluída, única proprietária de empresa ou último superusuário."
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Excluir conta (exclusão lógica, restaurável)",
+        "tags": [
+          "Superusuário"
+        ]
+      }
+    },
+    "/superuser/users/{id}/restore": {
+      "post": {
+        "operationId": "SuperuserUsersController_restoreUser",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 200,
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Conta restaurada."
+          },
+          "401": {
+            "description": "Sessão ausente ou expirada."
+          },
+          "403": {
+            "description": "Acesso restrito a superusuários."
+          },
+          "409": {
+            "description": "A conta não está excluída."
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Restaurar conta excluída, sem o papel de superusuário",
         "tags": [
           "Superusuário"
         ]

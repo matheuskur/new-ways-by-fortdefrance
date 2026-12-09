@@ -3,6 +3,8 @@ import { ConfigService } from '@nestjs/config';
 import type { Environment } from '../../shared/config/env.js';
 import { EmailService } from '../../shared/email/email.service.js';
 import {
+  accountDeletedEmail,
+  accountRestoredEmail,
   memberAddedEmail,
   memberRemovedEmail,
   memberRoleChangedEmail,
@@ -70,6 +72,24 @@ export class SuperuserEmailsService {
           role,
           url: this.url('/empresas'),
         }),
+      }),
+    );
+  }
+
+  accountDeleted(user: EmailUser) {
+    return this.deliver('conta desativada', () =>
+      this.email.send({
+        to: user.email,
+        ...accountDeletedEmail({ name: user.name, url: this.url('/entrar') }),
+      }),
+    );
+  }
+
+  accountRestored(user: EmailUser) {
+    return this.deliver('conta restaurada', () =>
+      this.email.send({
+        to: user.email,
+        ...accountRestoredEmail({ name: user.name, url: this.url('/entrar') }),
       }),
     );
   }

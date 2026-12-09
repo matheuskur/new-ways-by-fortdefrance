@@ -79,6 +79,17 @@ async function recordMemberAuthorship(ctx: AuthorshipContext) {
   }
 }
 
+const accountDeleted = () =>
+  new APIError('FORBIDDEN', {
+    code: 'ACCOUNT_DELETED',
+    message: 'Esta conta foi desativada. Fale com o administrador do sistema.',
+  });
+
+/** Exclusão lógica: `deletedAt` vem do banco mesmo com `returned: false`. */
+function isDeleted(user: unknown) {
+  return isRecord(user) && user.deletedAt != null;
+}
+
 function validateOrganizationDetails(data: unknown) {
   const parsed = organizationDetailsSchema.partial().safeParse(data);
   if (!parsed.success) {
@@ -108,8 +119,11 @@ export function createAuthOptions(
       requireEmailVerification: true,
       resetPasswordTokenExpiresIn: PASSWORD_RESET_TTL_SECONDS,
       revokeSessionsOnPasswordReset: true,
-      sendResetPassword: async ({ user, token }) =>
-        sendInBackground('redefinição de senha', () => emails.sendPasswordReset({ user, token })),
+      // Conta excluída não recebe o link; a resposta é a mesma, sem revelar nada.
+      sendResetPassword: async ({ user, token }) => {
+        if (isDeleted(user)) return;
+        sendInBackground('redefinição de senha', () => emails.sendPasswordReset({ user, token }));
+      },
     },
     emailVerification: {
       sendOnSignUp: true,
@@ -117,8 +131,10 @@ export function createAuthOptions(
       sendOnSignIn: false,
       autoSignInAfterVerification: true,
       expiresIn: EMAIL_VERIFICATION_TTL_SECONDS,
-      sendVerificationEmail: async ({ user, url }) =>
-        sendInBackground('verificação de conta', () => emails.sendEmailVerification({ user, url })),
+      sendVerificationEmail: async ({ user, url }) => {
+        if (isDeleted(user)) return;
+        sendInBackground('verificação de conta', () => emails.sendEmailVerification({ user, url }));
+      },
     },
     advanced: { disableOriginCheck: false, disableCSRFCheck: false },
     hooks: {
@@ -130,10 +146,32 @@ export function createAuthOptions(
             message: 'Para reenviar o convite, convide o mesmo e-mail novamente.',
           });
         }
+        // Conta excluída não é convidada: o caminho é restaurá-la.
+        if (ctx.path === '/organization/invite-member' && typeof ctx.body?.email === 'string') {
+          const found = await ctx.context.internalAdapter.findUserByEmail(ctx.body.email);
+          if (isDeleted(found?.user)) {
+            throw new APIError('BAD_REQUEST', {
+              code: 'USER_DELETED',
+              message: 'Esta conta foi excluída e não pode ser convidada.',
+            });
+          }
+        }
       }),
       after: createAuthMiddleware(async (ctx) => {
         await recordMemberAuthorship(ctx as unknown as AuthorshipContext);
       }),
+    },
+    databaseHooks: {
+      session: {
+        create: {
+          // Cobre login, login automático após confirmar o e-mail e qualquer outro
+          // caminho que crie sessão. Só roda depois da senha correta.
+          before: async (session, ctx) => {
+            const found = await ctx?.context.internalAdapter.findUserById(session.userId);
+            if (isDeleted(found)) throw accountDeleted();
+          },
+        },
+      },
     },
     user: {
       additionalFields: {
@@ -145,6 +183,9 @@ export function createAuthOptions(
           defaultValue: 'user',
           input: false,
         },
+        // Exclusão lógica, gravada só pela área do superusuário.
+        deletedAt: { type: 'date', required: false, input: false, returned: false },
+        deletedBy: { type: 'string', required: false, input: false, returned: false },
       },
     },
     session: {

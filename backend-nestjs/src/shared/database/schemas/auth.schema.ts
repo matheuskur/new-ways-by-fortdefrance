@@ -19,6 +19,10 @@ export const user = pgTable(
       .defaultNow()
       .$onUpdate(() => /* @__PURE__ */ new Date())
       .notNull(),
+    // Exclusão lógica: a conta perde o acesso, mas dados e vínculos ficam para a restauração.
+    // `deletedBy` é o id do superusuário, sem chave estrangeira (como a autoria).
+    deletedAt: timestamp('deleted_at', { withTimezone: true }),
+    deletedBy: text('deleted_by'),
   },
   (table) => [check('user_role_check', sql`${table.role} in ('user', 'superuser')`)],
 );

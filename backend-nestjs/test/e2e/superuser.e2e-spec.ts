@@ -16,7 +16,14 @@ import { SuperuserUsersController } from '../../src/modules/superuser/superuser-
 import { SuperuserUsersService } from '../../src/modules/superuser/superuser-users.service.js';
 import { authSession } from '../fixtures/auth.js';
 
-type User = { id: string; name: string; email: string; emailVerified: boolean; role: string };
+type User = {
+  id: string;
+  name: string;
+  email: string;
+  emailVerified: boolean;
+  role: string;
+  deletedAt?: Date | null;
+};
 type Member = { id: string; organizationId: string; userId: string; role: string };
 
 // Controllers, validação, guard e services reais; banco, sessão e e-mail simulados.
@@ -35,7 +42,8 @@ describe('Área do superusuário (HTTP)', () => {
   let members: Member[];
   const audit: { action: string }[] = [];
   const actors: (string | undefined)[] = [];
-  const restricted = ({ role: _role, ...user }: User) => user;
+  const restricted = ({ role: _role, deletedAt: _deletedAt, ...user }: User) => user;
+  const sessionsDeleted: string[] = [];
   const owners = (organizationId: string, exceptId: string) =>
     members.some(
       (row) => row.organizationId === organizationId && row.id !== exceptId && row.role === 'owner',
@@ -106,11 +114,52 @@ describe('Área do superusuário (HTTP)', () => {
     ),
     findUserByEmail: vi.fn(async (email: string) => users.find((user) => user.email === email)),
     findUserById: vi.fn(async (id: string) => users.find((user) => user.id === id)),
-    listUsers: vi.fn(async () => ({
-      users: users.map((user) => ({ ...user, createdAt })),
-      memberships: [],
-      total: users.length,
-    })),
+    listUsers: vi.fn(async (_search: string | undefined, status: string) => {
+      const rows = users.filter((user) =>
+        status === 'active' ? !user.deletedAt : status === 'deleted' ? !!user.deletedAt : true,
+      );
+      return {
+        users: rows.map((user) => ({ ...user, createdAt, deletedAt: user.deletedAt ?? null })),
+        memberships: [],
+        total: rows.length,
+      };
+    }),
+    softDeleteUser: vi.fn(async (userId: string, actorId: string, entry: { actor: string }) => {
+      const target = users.find((user) => user.id === userId);
+      if (!target) return { status: 'not-found' };
+      if (target.deletedAt) return { status: 'already-deleted' };
+      const ownedAlone = members.filter(
+        (row) =>
+          row.userId === userId && row.role === 'owner' && !owners(row.organizationId, row.id),
+      );
+      if (ownedAlone.length)
+        return {
+          status: 'sole-owner',
+          organizations: ownedAlone.map(
+            (row) => organizations.find((item) => item.id === row.organizationId)!.name,
+          ),
+        };
+      const wasSuperuser = target.role === 'superuser';
+      if (
+        wasSuperuser &&
+        !users.some((user) => user.id !== userId && user.role === 'superuser' && !user.deletedAt)
+      )
+        return { status: 'last-superuser' };
+      target.deletedAt = new Date();
+      if (wasSuperuser) target.role = 'user';
+      actors.push(actorId);
+      audit.push({ ...entry, action: 'user.delete' });
+      return { status: 'ok', wasSuperuser };
+    }),
+    restoreUser: vi.fn(async (userId: string, entry: { actor: string }) => {
+      const target = users.find((user) => user.id === userId);
+      if (!target) return 'not-found';
+      if (!target.deletedAt) return 'not-deleted';
+      target.deletedAt = null;
+      audit.push({ ...entry, action: 'user.restore' });
+      return 'ok';
+    }),
+    deleteSessions: vi.fn(async (userId: string) => void sessionsDeleted.push(userId)),
     listSuperusers: vi.fn(async () => ({
       superusers: users.filter((user) => user.role === 'superuser').map(restricted),
       grants: [],
@@ -163,6 +212,8 @@ describe('Área do superusuário (HTTP)', () => {
     memberRemoved: vi.fn(async () => {}),
     memberRoleChanged: vi.fn(async () => {}),
     superuserChanged: vi.fn(async () => {}),
+    accountDeleted: vi.fn(async () => {}),
+    accountRestored: vi.fn(async () => {}),
   };
 
   beforeAll(async () => {
@@ -216,6 +267,7 @@ describe('Área do superusuário (HTTP)', () => {
     members = [];
     audit.length = 0;
     actors.length = 0;
+    sessionsDeleted.length = 0;
     vi.clearAllMocks();
   });
 
@@ -246,6 +298,8 @@ describe('Área do superusuário (HTTP)', () => {
     ['get', '/superuser/superusers'],
     ['put', '/superuser/superusers'],
     ['delete', '/superuser/superusers/ana'],
+    ['delete', '/superuser/users/new'],
+    ['post', '/superuser/users/new/restore'],
   ];
 
   it('responde 401 sem sessão e 403 para usuário comum ou superusuário sem e-mail confirmado', async () => {
@@ -256,6 +310,8 @@ describe('Área do superusuário (HTTP)', () => {
     }
     expect(repository.insertAudit).not.toHaveBeenCalled();
     expect(repository.setRole).not.toHaveBeenCalled();
+    expect(repository.softDeleteUser).not.toHaveBeenCalled();
+    expect(repository.restoreUser).not.toHaveBeenCalled();
   });
 
   it('cria, edita, atribui, altera cargo e remove membros com auditoria', async () => {
@@ -372,5 +428,78 @@ describe('Área do superusuário (HTTP)', () => {
 
     const list = await as('root').get('/superuser/superusers').expect(200);
     expect(list.body.map((row: { id: string }) => row.id)).toEqual(['root', 'pending']);
+  });
+
+  it('exclui e restaura contas com as recusas previstas e filtra por situação', async () => {
+    await as('root')
+      .delete('/superuser/users/root')
+      .expect(403)
+      .expect(({ body }) => expect(body.code).toBe('SELF_DELETE'));
+
+    organizations.push({
+      id: 'org-1',
+      name: 'Filial',
+      slug: 'filial',
+      email: null,
+      address: null,
+      createdAt,
+    });
+    members.push({ id: 'm-1', organizationId: 'org-1', userId: 'ana', role: 'owner' });
+    await as('root')
+      .delete('/superuser/users/ana')
+      .expect(409)
+      .expect(({ body }) => {
+        expect(body.code).toBe('LAST_OWNER');
+        expect(body.message).toContain('Filial');
+      });
+    members.length = 0;
+
+    await as('root').delete('/superuser/users/ana').expect(204);
+    expect(actors).toEqual(['root']);
+    expect(sessionsDeleted).toEqual(['ana']);
+    expect(emails.accountDeleted).toHaveBeenCalledWith(expect.objectContaining({ id: 'ana' }));
+    await as('root')
+      .delete('/superuser/users/ana')
+      .expect(409)
+      .expect(({ body }) => expect(body.code).toBe('USER_ALREADY_DELETED'));
+    // Conta excluída não é promovida nem vinculada.
+    await as('root')
+      .put('/superuser/superusers')
+      .send({ email: 'ana@example.com' })
+      .expect(409)
+      .expect(({ body }) => expect(body.code).toBe('USER_DELETED'));
+
+    const deleted = await as('root').get('/superuser/users?status=deleted').expect(200);
+    expect(deleted.body.users).toEqual([
+      expect.objectContaining({ id: 'ana', deletedAt: expect.any(String) }),
+    ]);
+    const active = await as('root').get('/superuser/users?status=active').expect(200);
+    expect(active.body.users.map((row: { id: string }) => row.id)).not.toContain('ana');
+    await as('root').get('/superuser/users?status=outro').expect(400);
+
+    await as('root').post('/superuser/users/ana/restore').expect(204);
+    expect(emails.accountRestored).toHaveBeenCalledWith(expect.objectContaining({ id: 'ana' }));
+    await as('root')
+      .post('/superuser/users/ana/restore')
+      .expect(409)
+      .expect(({ body }) => expect(body.code).toBe('USER_NOT_DELETED'));
+    expect(audit.map((entry) => entry.action)).toEqual(['user.delete', 'user.restore']);
+  });
+
+  it('excluir superusuário revoga o papel, avisa os superusuários e não o devolve na restauração', async () => {
+    // O último superusuário ativo é recusado no repositório (teste unitário): pela tela,
+    // quem exclui é sempre outro superusuário ativo.
+    users.find((user) => user.id === 'ana')!.role = 'superuser';
+    await as('root').delete('/superuser/users/ana').expect(204);
+    expect(users.find((user) => user.id === 'ana')).toMatchObject({ role: 'user' });
+    expect(emails.superuserChanged).toHaveBeenCalledWith(
+      expect.arrayContaining([expect.objectContaining({ email: 'root@example.com' })]),
+      expect.objectContaining({ id: 'ana' }),
+      false,
+      'root@example.com',
+    );
+    // Restaurada, volta como usuário comum.
+    await as('root').post('/superuser/users/ana/restore').expect(204);
+    await as('ana').get('/superuser/superusers').expect(403);
   });
 });

@@ -25,8 +25,13 @@ export const organizationListQuerySchema = z.object({ search: searchSchema });
 export type OrganizationListQuery = z.infer<typeof organizationListQuerySchema>;
 
 export const USERS_PAGE_SIZE = 20;
+/** Situação da conta na listagem: ativas, excluídas ou todas. */
+export const userStatuses = ['all', 'active', 'deleted'] as const;
+export type UserStatus = (typeof userStatuses)[number];
+
 export const userListQuerySchema = z.object({
   search: searchSchema,
+  status: z.enum(userStatuses).default('all'),
   page: z.coerce.number().int().min(0).max(100000).default(0),
 });
 export type UserListQuery = z.infer<typeof userListQuerySchema>;
@@ -104,6 +109,8 @@ export const userMembershipSchema = z.object({
 export const userSummarySchema = restrictedUserSchema.extend({
   isSuperuser: z.boolean(),
   createdAt: isoDate,
+  /** Data da exclusão lógica; nulo para contas ativas. */
+  deletedAt: isoDate.nullable(),
   memberships: z.array(userMembershipSchema),
 });
 export const userListResponseSchema = z.object({

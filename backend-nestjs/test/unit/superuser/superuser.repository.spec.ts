@@ -51,8 +51,8 @@ describe('SuperuserRepository', () => {
         [
           'from "member"',
           [
-            ['m-1', 'ana', 'owner'],
-            ['m-2', 'bia', 'member'],
+            ['m-1', 'ana', 'owner', true],
+            ['m-2', 'bia', 'member', true],
           ],
         ],
       ]);
@@ -62,11 +62,29 @@ describe('SuperuserRepository', () => {
         status: 'last-owner',
       });
       const lock = statements().find((sql) => sql.includes('from "member"'));
-      expect(lock).toMatch(/for update$/);
+      expect(lock).toMatch(/for update of "member"$/);
       expect(statements().some((sql) => sql.startsWith('update "member"'))).toBe(false);
       expect(statements().some((sql) => sql.startsWith('insert into "superuser_audit_log"'))).toBe(
         false,
       );
+    });
+
+    it('não conta proprietário de conta excluída como outro proprietário', async () => {
+      respond([
+        [
+          'from "member"',
+          [
+            ['m-1', 'ana', 'owner', true],
+            ['m-2', 'bia', 'owner', false],
+          ],
+        ],
+      ]);
+      await expect(
+        repository.changeMemberRole('org', 'm-1', 'admin', 'su-1', audit),
+      ).resolves.toEqual({ status: 'last-owner' });
+      await expect(repository.removeMember('org', 'm-1', audit)).resolves.toEqual({
+        status: 'last-owner',
+      });
     });
 
     it('rebaixa um proprietário quando há outro e audita na mesma transação', async () => {
@@ -74,8 +92,8 @@ describe('SuperuserRepository', () => {
         [
           'from "member"',
           [
-            ['m-1', 'ana', 'owner'],
-            ['m-2', 'bia', 'admin,owner'],
+            ['m-1', 'ana', 'owner', true],
+            ['m-2', 'bia', 'admin,owner', true],
           ],
         ],
       ]);
@@ -83,7 +101,7 @@ describe('SuperuserRepository', () => {
         repository.changeMemberRole('org', 'm-1', 'admin', 'su-1', audit),
       ).resolves.toEqual({
         status: 'ok',
-        member: { id: 'm-1', userId: 'ana', role: 'owner' },
+        member: { id: 'm-1', userId: 'ana', role: 'owner', active: true },
         previousRole: 'owner',
       });
       const sql = statements();
@@ -104,8 +122,8 @@ describe('SuperuserRepository', () => {
         [
           'from "member"',
           [
-            ['m-1', 'ana', 'owner'],
-            ['m-2', 'bia', 'member'],
+            ['m-1', 'ana', 'owner', true],
+            ['m-2', 'bia', 'member', true],
           ],
         ],
       ]);
@@ -163,9 +181,99 @@ describe('SuperuserRepository', () => {
     });
   });
 
+  describe('exclusão lógica', () => {
+    const actor = { actor: 'root@example.com' };
+    const targetLookup = 'select "role", "deleted_at" from "user"';
+    const ownedLookup = 'select "organization_id", "role" from "member"';
+    const othersLookup = 'select "organization_id", "user_id", "role" from "member"';
+
+    it('recusa a única proprietária ativa de uma empresa, sem alterar nada', async () => {
+      respond([
+        [targetLookup, [['user', null]]],
+        [ownedLookup, [['org-a', 'owner']]],
+        // Outra proprietária existe, mas a conta dela está excluída.
+        [othersLookup, [['org-a', 'bia', 'owner']]],
+        ['select "id" from "user"', []],
+        ['from "organization"', [['Filial']]],
+      ]);
+      await expect(repository.softDeleteUser('ana', 'su-1', actor)).resolves.toEqual({
+        status: 'sole-owner',
+        organizations: ['Filial'],
+      });
+      const sql = statements();
+      expect(sql.find((text) => text.includes(othersLookup))).toMatch(/for update$/);
+      expect(sql.some((text) => text.startsWith('update "user"'))).toBe(false);
+      expect(sql.some((text) => text.startsWith('insert'))).toBe(false);
+    });
+
+    it('recusa excluir o último superusuário ativo', async () => {
+      respond([
+        [targetLookup, [['superuser', null]]],
+        ['select count(*) from "user"', [[0]]],
+      ]);
+      await expect(repository.softDeleteUser('ana', 'su-1', actor)).resolves.toEqual({
+        status: 'last-superuser',
+      });
+      expect(statements().some((text) => text.startsWith('update "user"'))).toBe(false);
+    });
+
+    it('marca a exclusão, revoga o papel e audita na mesma transação, sob o lock', async () => {
+      respond([
+        [targetLookup, [['superuser', null]]],
+        ['select count(*) from "user"', [[1]]],
+      ]);
+      await expect(repository.softDeleteUser('ana', 'su-1', actor)).resolves.toEqual({
+        status: 'ok',
+        wasSuperuser: true,
+      });
+      const sql = statements();
+      expect(sql[0]).toBe('begin');
+      expect(sql[1]).toContain('pg_advisory_xact_lock');
+      const update = query.mock.calls.find(([statement]) =>
+        textOf(statement).startsWith('update "user"'),
+      );
+      for (const column of ['"deleted_at" =', '"deleted_by" =', '"role" ='])
+        expect(textOf(update?.[0])).toContain(column);
+      expect(update?.[1]).toEqual(expect.arrayContaining(['su-1', 'user', 'ana']));
+      const audits = query.mock.calls
+        .filter(([statement]) => textOf(statement).startsWith('insert into "superuser_audit_log"'))
+        .map(([, values]) => values);
+      expect(audits).toHaveLength(2);
+      expect(audits[0]).toContain('superuser.revoke');
+      expect(audits[1]).toContain('user.delete');
+      expect(sql.at(-1)).toBe('commit');
+    });
+
+    it('não exclui duas vezes e só restaura contas excluídas', async () => {
+      respond([[targetLookup, [['user', new Date()]]]]);
+      await expect(repository.softDeleteUser('ana', 'su-1', actor)).resolves.toEqual({
+        status: 'already-deleted',
+      });
+      query.mockReset();
+      respond([['select "deleted_at" from "user"', [[null]]]]);
+      await expect(repository.restoreUser('ana', actor)).resolves.toBe('not-deleted');
+      expect(statements().some((text) => text.startsWith('update "user"'))).toBe(false);
+    });
+
+    it('restaura limpando a marca, sem tocar no papel, e audita', async () => {
+      respond([['select "deleted_at" from "user"', [[new Date()]]]]);
+      await expect(repository.restoreUser('ana', actor)).resolves.toBe('ok');
+      const update = statements().find((text) => text.startsWith('update "user"'));
+      expect(update).toContain('"deleted_at" =');
+      expect(update).not.toContain('"role"');
+      expect(
+        query.mock.calls.some(
+          ([statement, values]) =>
+            textOf(statement).startsWith('insert into "superuser_audit_log"') &&
+            values?.includes('user.restore'),
+        ),
+      ).toBe(true);
+    });
+  });
+
   it('busca usuários e empresas por trecho literal, escapando curingas', async () => {
     respond([]);
-    await repository.listUsers('50%_a', 0, 20);
+    await repository.listUsers('50%_a', 'all', 0, 20);
     const lookup = query.mock.calls.find(([statement]) => textOf(statement).includes('ilike'));
     expect(lookup?.[1]).toEqual(expect.arrayContaining(['%50\\%\\_a%']));
   });

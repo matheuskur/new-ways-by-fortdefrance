@@ -61,6 +61,36 @@ export const superuserErrors = {
       code: 'SUPERUSER_SELF_REVOKE',
       message: 'Você não pode remover o seu próprio acesso de superusuário.',
     }),
+  userDeleted: () =>
+    new ConflictException({
+      statusCode: 409,
+      code: 'USER_DELETED',
+      message: 'Esta conta foi excluída. Restaure-a antes de usá-la.',
+    }),
+  userAlreadyDeleted: () =>
+    new ConflictException({
+      statusCode: 409,
+      code: 'USER_ALREADY_DELETED',
+      message: 'Esta conta já está excluída.',
+    }),
+  userNotDeleted: () =>
+    new ConflictException({
+      statusCode: 409,
+      code: 'USER_NOT_DELETED',
+      message: 'Esta conta não está excluída.',
+    }),
+  selfDelete: () =>
+    new ForbiddenException({
+      statusCode: 403,
+      code: 'SELF_DELETE',
+      message: 'Você não pode excluir a sua própria conta por aqui.',
+    }),
+  soleOwner: (organizations: string[]) =>
+    new ConflictException({
+      statusCode: 409,
+      code: 'LAST_OWNER',
+      message: `Esta conta é a única proprietária de: ${organizations.join(', ')}. Defina outro proprietário antes de excluí-la.`,
+    }),
   lastSuperuser: () =>
     new ConflictException({
       statusCode: 409,

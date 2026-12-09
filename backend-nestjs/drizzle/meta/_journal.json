@@ -106,6 +106,13 @@
       "when": 1796780091250,
       "tag": "0014_authorship",
       "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1796781457527,
+      "tag": "0015_user_soft_delete",
+      "breakpoints": true
     }
   ]
 }

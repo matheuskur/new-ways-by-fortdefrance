@@ -10,6 +10,8 @@ export const superuserAuditActions = [
   'member.remove',
   'superuser.grant',
   'superuser.revoke',
+  'user.delete',
+  'user.restore',
 ] as const;
 export type SuperuserAuditAction = (typeof superuserAuditActions)[number];
 

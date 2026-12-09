@@ -122,21 +122,34 @@ Nenhuma forma remove o último superusuário. Toda concessão ou revogação efe
 
 Rotas (todas com `SuperuserGuard`: 401 sem sessão, 403 sem o papel; `Cache-Control: private, no-store`):
 
-| Método | Rota                                             | Uso                                                                      |
-| ------ | ------------------------------------------------ | ------------------------------------------------------------------------ |
-| GET    | `/superuser/organizations?search=`               | Empresas com o número de membros                                         |
-| GET    | `/superuser/organizations/:id`                   | Cadastro e membros (usuário com `id`, `name`, `email`, `emailVerified`)  |
-| POST   | `/superuser/organizations`                       | `{ name, slug, email, address, ownerEmail }`: cria com o dono confirmado |
-| PATCH  | `/superuser/organizations/:id`                   | `{ name?, email?, address? }`; o código é imutável                       |
-| POST   | `/superuser/organizations/:id/members`           | `{ email, role }`: adiciona conta confirmada, sem convite                |
-| PATCH  | `/superuser/organizations/:id/members/:memberId` | `{ role }`; a empresa sempre mantém um `owner`                           |
-| DELETE | `/superuser/organizations/:id/members/:memberId` | Remove o membro (204); nunca o último `owner`                            |
-| GET    | `/superuser/users?search=&page=`                 | Contas com dados restritos, vínculos e indicação de superusuário         |
-| GET    | `/superuser/superusers`                          | Superusuários com a última concessão (nula se feita fora do sistema)     |
-| PUT    | `/superuser/superusers`                          | `{ email }`: concede (204, idempotente)                                  |
-| DELETE | `/superuser/superusers/:id`                      | Revoga (204)                                                             |
+| Método | Rota                                             | Uso                                                                                                       |
+| ------ | ------------------------------------------------ | --------------------------------------------------------------------------------------------------------- |
+| GET    | `/superuser/organizations?search=`               | Empresas com o número de membros                                                                          |
+| GET    | `/superuser/organizations/:id`                   | Cadastro e membros (usuário com `id`, `name`, `email`, `emailVerified`)                                   |
+| POST   | `/superuser/organizations`                       | `{ name, slug, email, address, ownerEmail }`: cria com o dono confirmado                                  |
+| PATCH  | `/superuser/organizations/:id`                   | `{ name?, email?, address? }`; o código é imutável                                                        |
+| POST   | `/superuser/organizations/:id/members`           | `{ email, role }`: adiciona conta confirmada, sem convite                                                 |
+| PATCH  | `/superuser/organizations/:id/members/:memberId` | `{ role }`; a empresa sempre mantém um `owner`                                                            |
+| DELETE | `/superuser/organizations/:id/members/:memberId` | Remove o membro (204); nunca o último `owner`                                                             |
+| GET    | `/superuser/users?search=&status=&page=`         | Contas com dados restritos, vínculos, superusuário e `deletedAt`; `status` é `all`, `active` ou `deleted` |
+| DELETE | `/superuser/users/:id`                           | Exclusão lógica (204); encerra as sessões                                                                 |
+| POST   | `/superuser/users/:id/restore`                   | Restaura a conta como usuário comum (204)                                                                 |
+| GET    | `/superuser/superusers`                          | Superusuários com a última concessão (nula se feita fora do sistema)                                      |
+| PUT    | `/superuser/superusers`                          | `{ email }`: concede (204, idempotente)                                                                   |
+| DELETE | `/superuser/superusers/:id`                      | Revoga (204)                                                                                              |
 
 Criar empresa e adicionar membro usam ações de sistema do Better Auth (`auth.api.createOrganization`/`addMember` sem headers). Editar empresa, alterar cargo e remover membro são próprios, porque o plugin só os oferece a membros da empresa; rodam em transação com os vínculos bloqueados. Erros previsíveis devolvem `code` (`USER_NOT_VERIFIED`, `ALREADY_MEMBER`, `LAST_OWNER`, `LAST_SUPERUSER`, `SUPERUSER_SELF_REVOKE`...). O membro afetado recebe e-mail em cada operação. Todas as operações ficam em `superuser_audit_log` (autor, ação, empresa, usuário afetado e detalhes sem dados sensíveis).
+
+### Exclusão lógica de contas
+
+Excluir uma conta grava `user.deleted_at` e `user.deleted_by` (id do superusuário, sem chave estrangeira) e mantém dados, vínculos, autoria e auditoria. A conta perde o acesso assim:
+
+- as sessões são apagadas depois do commit da exclusão;
+- o hook `databaseHooks.session.create.before` recusa novas sessões com `403` e `code: 'ACCOUNT_DELETED'` (login, login automático após confirmar o e-mail e redefinição de senha);
+- redefinição de senha e reenvio de confirmação não enviam e-mail, com a mesma resposta;
+- convites para o e-mail são recusados (`USER_DELETED`), assim como criar empresa, adicionar membro e conceder superusuário pela área.
+
+A exclusão é recusada para a própria conta (`SELF_DELETE`), para quem é o único proprietário ativo de alguma empresa (`LAST_OWNER`, com os nomes das empresas) e para o último superusuário ativo (`LAST_SUPERUSER`). Excluir um superusuário revoga o papel na mesma transação e avisa todos os superusuários; a restauração devolve a conta como usuário comum. Contas excluídas não contam como proprietárias nem como superusuárias. O e-mail continua ocupado: quem quiser voltar é restaurado. A pessoa recebe e-mail na exclusão e na restauração.
 
 ## Autoria dos registros
 

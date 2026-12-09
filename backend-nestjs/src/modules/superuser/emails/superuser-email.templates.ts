@@ -136,3 +136,45 @@ export function superuserChangedEmail(data: {
       'Se você não reconhece esta alteração, revogue o acesso na área do superusuário e revise quem tem acesso ao servidor.',
   });
 }
+
+export function accountDeletedEmail(data: { name: string; url: string }) {
+  return renderEmail({
+    subject: 'Sua conta foi desativada · New Ways',
+    preheader: 'O acesso à sua conta foi encerrado pela administração do sistema.',
+    title: 'Conta desativada',
+    description: 'A administração do sistema desativou a sua conta.',
+    greeting: greeting(data.name),
+    paragraphs: [
+      'As sessões abertas foram encerradas e não é possível entrar com esta conta. Os seus dados foram mantidos, e a conta pode ser restaurada pela administração.',
+    ],
+    sections: [
+      {
+        title: 'Detalhes',
+        details: [{ label: 'Desativada em', value: formatDateTime(new Date()) }],
+      },
+    ],
+    action: { label: 'Ir para o New Ways', url: data.url },
+    notice: unknownChangeNotice,
+  });
+}
+
+export function accountRestoredEmail(data: { name: string; url: string }) {
+  return renderEmail({
+    subject: 'Sua conta foi restaurada · New Ways',
+    preheader: 'Você já pode entrar novamente no sistema.',
+    title: 'Conta restaurada',
+    description: 'A administração do sistema restaurou a sua conta.',
+    greeting: greeting(data.name),
+    paragraphs: [
+      'Você já pode entrar com o seu e-mail e a sua senha. As empresas a que você tinha acesso continuam vinculadas.',
+    ],
+    sections: [
+      {
+        title: 'Detalhes',
+        details: [{ label: 'Restaurada em', value: formatDateTime(new Date()) }],
+      },
+    ],
+    action: { label: 'Entrar no sistema', url: data.url },
+    notice: unknownChangeNotice,
+  });
+}
