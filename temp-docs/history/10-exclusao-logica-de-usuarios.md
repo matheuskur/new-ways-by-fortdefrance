@@ -1,5 +1,7 @@
 # 10 — Exclusão lógica (soft-delete) de usuários e superusuários
 
+> **Concluído em 2026-12-08.** Exclusão e restauração de contas pela área do superusuário, com bloqueio de sessão no Better Auth. Migração 0015 aplicada no banco local e fluxo conferido no navegador. Desvios registrados no fim do arquivo.
+
 **Prioridade:** média · **Esforço:** médio (1 dia) · **Depende de:** planos 08 e 09, já concluídos
 
 ## Objetivo
@@ -53,45 +55,57 @@ Permitir que um superusuário exclua uma conta sem apagar dados. A conta fica ma
 
 ### Backend
 
-- [ ] Migração: `user.deleted_at` e `user.deleted_by`. Declarar os dois em `user.additionalFields` com `input: false` e `returned: false`, para o Better Auth carregá-los sem expor nem aceitar pelo corpo.
-- [ ] `databaseHooks.session.create.before`: recusar conta excluída com `ACCOUNT_DELETED`.
-- [ ] Não enviar redefinição de senha nem confirmação para contas excluídas.
-- [ ] `beforeCreateInvitation`: recusar convite para o e-mail de uma conta excluída.
-- [ ] `isSuperuser` exige a conta ativa; `listActiveSuperusers` e a regra do último superusuário ignoram excluídos.
-- [ ] Repositório do superusuário:
+- [x] Migração: `user.deleted_at` e `user.deleted_by`. Declarar os dois em `user.additionalFields` com `input: false` e `returned: false`, para o Better Auth carregá-los sem expor nem aceitar pelo corpo.
+- [x] `databaseHooks.session.create.before`: recusar conta excluída com `ACCOUNT_DELETED`.
+- [x] Não enviar redefinição de senha nem confirmação para contas excluídas.
+- [x] `beforeCreateInvitation`: recusar convite para o e-mail de uma conta excluída.
+- [x] `isSuperuser` exige a conta ativa; `listActiveSuperusers` e a regra do último superusuário ignoram excluídos.
+- [x] Repositório do superusuário:
   - `softDeleteUser(id, actorId)`: transação com o lock consultivo. Confere se a conta existe e está ativa, se não é o único proprietário de alguma empresa e, se for superusuário, as regras de revogação. Depois marca `deleted_at`/`deleted_by`, rebaixa o papel se preciso e grava a auditoria (`user.delete`, mais `superuser.revoke` quando houver).
   - `restoreUser(id, actorId)`: limpa a marca e grava a auditoria (`user.restore`).
   - Depois do commit da exclusão: apagar as sessões da conta.
-- [ ] Rotas: `DELETE /superuser/users/:id` e `POST /superuser/users/:id/restore` (204). Erros com `code`: `USER_NOT_FOUND`, `USER_ALREADY_DELETED`, `USER_NOT_DELETED`, `SELF_DELETE`, `LAST_OWNER`, `LAST_SUPERUSER`.
-- [ ] `GET /superuser/users` devolve `deletedAt` e aceita o filtro `status=active|deleted|all` (padrão `all`).
-- [ ] Criar empresa e adicionar membro recusam contas excluídas (`USER_DELETED`).
-- [ ] E-mails:
+- [x] Rotas: `DELETE /superuser/users/:id` e `POST /superuser/users/:id/restore` (204). Erros com `code`: `USER_NOT_FOUND`, `USER_ALREADY_DELETED`, `USER_NOT_DELETED`, `SELF_DELETE`, `LAST_OWNER`, `LAST_SUPERUSER`.
+- [x] `GET /superuser/users` devolve `deletedAt` e aceita o filtro `status=active|deleted|all` (padrão `all`).
+- [x] Criar empresa e adicionar membro recusam contas excluídas (`USER_DELETED`).
+- [x] E-mails:
   - à pessoa, avisando que a conta foi desativada ou restaurada;
   - aos superusuários, o aviso de revogação que já existe, quando a conta era de superusuário.
-- [ ] Exportar o `openapi.json`.
+- [x] Exportar o `openapi.json`.
 
 ### Frontend (área do superusuário)
 
-- [ ] Aba Usuários: selo "Excluída" com a data, filtro de situação e ações "Excluir conta" (`ConfirmDialog` destrutivo, com aviso extra quando for superusuário) e "Restaurar conta" (`ConfirmDialog` informativo). A ação fica bloqueada (`blockedReason`) para a própria conta.
-- [ ] Mensagens para os novos códigos de erro.
-- [ ] Login: mensagem própria para `ACCOUNT_DELETED` ("Esta conta foi desativada. Fale com o administrador do sistema.").
+- [x] Aba Usuários: selo "Excluída" com a data, filtro de situação e ações "Excluir conta" (`ConfirmDialog` destrutivo, com aviso extra quando for superusuário) e "Restaurar conta" (`ConfirmDialog` informativo). A ação fica bloqueada (`blockedReason`) para a própria conta.
+- [x] Mensagens para os novos códigos de erro.
+- [x] Login: mensagem própria para `ACCOUNT_DELETED` ("Esta conta foi desativada. Fale com o administrador do sistema.").
 
 ### Testes e documentação
 
-- [ ] Unitários do repositório (lock, ordem das operações, regras e auditoria) e do serviço (sessões apagadas após o commit, e-mails).
-- [ ] E2E com Better Auth real:
+- [x] Unitários do repositório (lock, ordem das operações, regras e auditoria) e do serviço (sessões apagadas após o commit, e-mails).
+- [x] E2E com Better Auth real:
   - conta excluída não entra, nem pela confirmação de e-mail;
   - perde a sessão ativa;
   - não recebe redefinição de senha;
   - restaurada, volta a entrar sem o papel de superusuário.
-- [ ] E2E da área: 401/403 nas rotas novas, bloqueios (`SELF_DELETE`, `LAST_OWNER`, `LAST_SUPERUSER`) e filtro de situação.
-- [ ] READMEs e AGENTS do backend e do frontend.
+- [x] E2E da área: 401/403 nas rotas novas, bloqueios (`SELF_DELETE`, `LAST_OWNER`, `LAST_SUPERUSER`) e filtro de situação.
+- [x] READMEs e AGENTS do backend e do frontend.
 
 ### Validação
 
-- [ ] Lint, build e testes dos dois subprojetos.
-- [ ] Migração no banco local, depois de confirmar o destino.
-- [ ] Conferir no navegador: excluir e restaurar uma conta de teste, login recusado e selo na lista.
+- [x] Lint, build e testes dos dois subprojetos.
+- [x] Migração no banco local, depois de confirmar o destino.
+  - Aplicada em 2026-12-08 em `localhost:5432/fortdefrance_db`: 2 contas, nenhuma marcada como excluída.
+- [x] Conferir no navegador: excluir e restaurar uma conta de teste, login recusado e selo na lista.
+  - Conferido em 2026-12-08 com `matheuskur7.1@gmail.com`: bloqueio da própria conta, exclusão (sessões apagadas e auditoria), selo e filtro, restauração como usuário comum. O login recusado ficou coberto pelo e2e, sem a senha da conta.
+
+## Desvios na implementação
+
+- **`isSuperuser` não mudou.** A exclusão revoga o papel na mesma transação, então uma conta excluída nunca tem `role = 'superuser'`. Além disso, a sessão do Better Auth não traz `deletedAt` (`returned: false`). As consultas de superusuários ativos, a contagem do último superusuário e os destinatários dos avisos filtram `deleted_at is null`, para o caso de uma alteração feita direto no banco.
+- **Convite:** a recusa fica no hook `before` global, na rota `/organization/invite-member`, e não em `beforeCreateInvitation`. O hook global tem o adaptador para buscar a conta pelo e-mail.
+- **Último proprietário:** alterar cargo e remover membro pela área do superusuário também passaram a ignorar proprietários de contas excluídas. Assim, nenhuma operação deixa a empresa sem proprietário ativo.
+- **Código `LAST_OWNER`:** reaproveitado na exclusão, com os nomes das empresas na mensagem. A tela mostra essa mensagem.
+- **Último superusuário pela tela:** não acontece, porque quem exclui também é um superusuário ativo. A regra fica no repositório, coberta pelo teste unitário, contra exclusões simultâneas.
+- **Ajustes da conferência:** a busca e o filtro de situação ficam na mesma linha. O `ConfirmDialog` usa o botão padrão no tom `info`, para restaurar não parecer uma ação destrutiva.
+- **Frontend:** novo helper `getErrorMessage` em `lib/api.ts`. O selo "Excluída" usa a variante neutra do `Badge`, que não tem variante destrutiva.
 
 ## Fora do escopo
 
