@@ -5,7 +5,7 @@ export function RadioCodeDigits({ code }: { code: string }) {
       {[...code].map((char, index) => (
         <span
           key={index}
-          className="inline-block animate-in duration-200 ease-out fade-in-0 fill-mode-both slide-in-from-bottom-2 motion-reduce:animate-none"
+          className="inline-block animate-digit-pop motion-reduce:animate-none"
           style={{ animationDelay: `${index * 60}ms` }}
         >
           {char}

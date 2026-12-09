@@ -91,10 +91,26 @@
   --animate-toast-error-even: toast-error-even 0.28s
     cubic-bezier(0.5, 1, 0.89, 1);
   --animate-drop-ring: drop-ring 0.6s ease-in-out both;
+  --animate-digit-pop: digit-pop 0.32s cubic-bezier(0.33, 1, 0.68, 1) both;
   --color-destructive-foreground: var(--destructive-foreground);
   --color-info: var(--info);
   --color-success: var(--success);
   --color-warning: var(--warning);
+  /* Número que surge com um salto: cresce além do tamanho e volta ao normal. */
+  @keyframes digit-pop {
+    0% {
+      opacity: 0;
+      transform: translateY(0.4em) scale(0.6);
+    }
+    55% {
+      opacity: 1;
+      transform: translateY(0) scale(1.18);
+    }
+    100% {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+    }
+  }
   @keyframes drop-ring {
     0%,
     100% {
