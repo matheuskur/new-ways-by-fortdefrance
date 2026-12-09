@@ -90,6 +90,7 @@ describe('Gerenciamento de taxas por empresa', () => {
     expect(repository.saveBrand).toHaveBeenCalledWith(
       'org-test',
       { ...data, rates: sorted },
+      'user-test',
       undefined,
     );
     expect(result.rates).toEqual(sorted);
@@ -100,7 +101,7 @@ describe('Gerenciamento de taxas por empresa', () => {
     await expect(service.saveProvider(provider, authSession, id)).rejects.toThrow(
       NotFoundException,
     );
-    expect(repository.saveProvider).toHaveBeenCalledWith('org-test', provider, id);
+    expect(repository.saveProvider).toHaveBeenCalledWith('org-test', provider, 'user-test', id);
     repository.findProvider.mockResolvedValue({ id });
     await expect(service.saveBrand(data, authSession, id)).rejects.toThrow(NotFoundException);
     repository.saveProvider.mockRejectedValue(new Error('db', { cause: { code: '23505' } }));
@@ -224,7 +225,7 @@ describe('Ordenação de bandeiras', () => {
   it('salva a ordem na empresa validada e bloqueia alterações sem permissão', async () => {
     const { service, repository, access } = setup();
     await service.reorderBrands(id, [id], authSession);
-    expect(repository.reorderBrands).toHaveBeenCalledWith('org-test', id, [id]);
+    expect(repository.reorderBrands).toHaveBeenCalledWith('org-test', id, [id], 'user-test');
     access.requireManager.mockRejectedValue(new ForbiddenException());
     await expect(service.reorderBrands(id, [id], authSession)).rejects.toThrow(ForbiddenException);
     expect(repository.reorderBrands).toHaveBeenCalledTimes(1);

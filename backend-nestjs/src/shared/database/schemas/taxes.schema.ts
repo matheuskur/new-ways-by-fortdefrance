@@ -1,4 +1,5 @@
 import { organization } from './organization.schema.js';
+import { authorship } from './authorship.js';
 import { relations, sql } from 'drizzle-orm';
 import {
   check,
@@ -31,6 +32,7 @@ export const taxProviders = pgTable(
       .notNull()
       .defaultNow()
       .$onUpdate(() => new Date()),
+    ...authorship(),
   },
   (table) => [
     unique().on(table.organizationId, table.name),
@@ -60,6 +62,7 @@ export const taxBrands = pgTable(
       .notNull()
       .defaultNow()
       .$onUpdate(() => new Date()),
+    ...authorship(),
   },
   (table) => [
     unique().on(table.organizationId, table.id),

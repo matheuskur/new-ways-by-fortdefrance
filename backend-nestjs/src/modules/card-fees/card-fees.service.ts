@@ -44,7 +44,9 @@ export class CardFeesService {
 
   async saveProvider(data: ProviderInput, session: AuthSession, id?: string) {
     const organizationId = await this.organizations.requireManager(session);
-    const result = await this.write(() => this.repository.saveProvider(organizationId, data, id));
+    const result = await this.write(() =>
+      this.repository.saveProvider(organizationId, data, session.user.id, id),
+    );
     if (!result) throw new NotFoundException('Provedor não encontrado nesta empresa.');
     return toProviderResponse(result);
   }
@@ -54,14 +56,21 @@ export class CardFeesService {
     if (!(await this.repository.findProvider(organizationId, data.providerId)))
       throw new NotFoundException('Provedor não encontrado nesta empresa.');
     const values = { ...data, rates: toRates(data.rates) };
-    const result = await this.write(() => this.repository.saveBrand(organizationId, values, id));
+    const result = await this.write(() =>
+      this.repository.saveBrand(organizationId, values, session.user.id, id),
+    );
     if (!result) throw new NotFoundException('Bandeira não encontrada nesta empresa.');
     return toBrandResponse(result);
   }
 
   async reorderBrands(providerId: string, brandIds: string[], session: AuthSession) {
     const organizationId = await this.organizations.requireManager(session);
-    const result = await this.repository.reorderBrands(organizationId, providerId, brandIds);
+    const result = await this.repository.reorderBrands(
+      organizationId,
+      providerId,
+      brandIds,
+      session.user.id,
+    );
 
     if (result === 'not-found')
       throw new NotFoundException('Provedor não encontrado nesta empresa.');

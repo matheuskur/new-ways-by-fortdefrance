@@ -138,6 +138,18 @@ Rotas (todas com `SuperuserGuard`: 401 sem sessão, 403 sem o papel; `Cache-Cont
 
 Criar empresa e adicionar membro usam ações de sistema do Better Auth (`auth.api.createOrganization`/`addMember` sem headers). Editar empresa, alterar cargo e remover membro são próprios, porque o plugin só os oferece a membros da empresa; rodam em transação com os vínculos bloqueados. Erros previsíveis devolvem `code` (`USER_NOT_VERIFIED`, `ALREADY_MEMBER`, `LAST_OWNER`, `LAST_SUPERUSER`, `SUPERUSER_SELF_REVOKE`...). O membro afetado recebe e-mail em cada operação. Todas as operações ficam em `superuser_audit_log` (autor, ação, empresa, usuário afetado e detalhes sem dados sensíveis).
 
+## Autoria dos registros
+
+Empresas, vínculos, provedores e bandeiras de taxas guardam `created_by` e `updated_by`; imagens, só `created_by`. As colunas têm o id do usuário da sessão, sem chave estrangeira, e não aparecem nas respostas da API. Ficam nulas nas linhas anteriores à migração `0014_authorship` e nas ações do seed e da linha de comando, registradas em `superuser_audit_log`. A empresa ganhou também `updated_at`.
+
+| Operação                                                | Autor gravado                    |
+| ------------------------------------------------------- | -------------------------------- |
+| Criar empresa e adicionar membro (área do superusuário) | o superusuário, via `runAsActor` |
+| Editar empresa (proprietário ou superusuário)           | quem editou                      |
+| Alterar cargo (proprietário ou superusuário)            | quem alterou                     |
+| Aceitar convite                                         | quem convidou                    |
+| Criar, editar e reordenar taxas; enviar imagem          | o usuário da sessão              |
+
 ## Taxas de cartão
 
 Catálogo por empresa: `tax_providers` (provedores, nome único por empresa, logo SVG opcional) e `tax_brands` (bandeiras com `channel`, `display_order`, logo SVG opcional e `rates` em JSONB `[{ installments, ratePercent }]`). Chaves estrangeiras compostas impedem relacionar registros de empresas diferentes. Provedores com bandeiras não podem ser excluídos.

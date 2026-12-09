@@ -56,16 +56,16 @@ export class CardFeesRepository {
     return provider;
   }
 
-  async saveProvider(organizationId: string, data: ProviderInput, id?: string) {
+  async saveProvider(organizationId: string, data: ProviderInput, actorId: string, id?: string) {
     const [provider] = id
       ? await this.database.db
           .update(taxProviders)
-          .set(data)
+          .set({ ...data, updatedBy: actorId })
           .where(and(eq(taxProviders.organizationId, organizationId), eq(taxProviders.id, id)))
           .returning()
       : await this.database.db
           .insert(taxProviders)
-          .values({ ...data, organizationId })
+          .values({ ...data, organizationId, createdBy: actorId, updatedBy: actorId })
           .returning();
 
     return provider;
@@ -79,22 +79,22 @@ export class CardFeesRepository {
       .orderBy(asc(taxBrands.displayOrder), asc(taxBrands.name), asc(taxBrands.id));
   }
 
-  async saveBrand(organizationId: string, data: BrandInput, id?: string) {
+  async saveBrand(organizationId: string, data: BrandInput, actorId: string, id?: string) {
     const [brand] = id
       ? await this.database.db
           .update(taxBrands)
-          .set(data)
+          .set({ ...data, updatedBy: actorId })
           .where(and(eq(taxBrands.organizationId, organizationId), eq(taxBrands.id, id)))
           .returning()
       : await this.database.db
           .insert(taxBrands)
-          .values({ ...data, organizationId })
+          .values({ ...data, organizationId, createdBy: actorId, updatedBy: actorId })
           .returning();
 
     return brand;
   }
 
-  reorderBrands(organizationId: string, providerId: string, brandIds: string[]) {
+  reorderBrands(organizationId: string, providerId: string, brandIds: string[], actorId: string) {
     return this.database.db.transaction(async (tx) => {
       const [provider] = await tx
         .select({ id: taxProviders.id })
@@ -119,7 +119,7 @@ export class CardFeesRepository {
       for (const [displayOrder, id] of brandIds.entries()) {
         await tx
           .update(taxBrands)
-          .set({ displayOrder })
+          .set({ displayOrder, updatedBy: actorId })
           .where(
             and(
               eq(taxBrands.organizationId, organizationId),

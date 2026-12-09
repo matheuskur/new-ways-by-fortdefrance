@@ -1,6 +1,7 @@
 import { sql } from 'drizzle-orm';
 import { check, integer, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core';
 import { organization } from './organization.schema.js';
+import { creatorOnly } from './authorship.js';
 
 import { imageStatus } from './image-status.js';
 export { imageStatus } from './image-status.js';
@@ -30,6 +31,7 @@ export const images = pgTable(
     size: integer('size'),
     status: imageStatus('status').notNull().default('pending'),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    ...creatorOnly(),
   },
 
   (table) => [

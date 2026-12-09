@@ -104,11 +104,16 @@ export class SuperuserRepository {
       .orderBy(asc(user.name), asc(member.id));
   }
 
-  updateOrganization(id: string, data: UpdateOrganizationInput, audit: AuditEntry) {
+  updateOrganization(
+    id: string,
+    data: UpdateOrganizationInput,
+    actorId: string,
+    audit: AuditEntry,
+  ) {
     return this.db.transaction(async (tx) => {
       const [row] = await tx
         .update(organization)
-        .set(data)
+        .set({ ...data, updatedBy: actorId })
         .where(eq(organization.id, id))
         .returning(organizationColumns);
       if (row) await this.insertAudit(audit, tx);
@@ -123,7 +128,13 @@ export class SuperuserRepository {
    * ficam bloqueados na transação, então duas alterações simultâneas não
    * removem juntas os dois últimos proprietários.
    */
-  changeMemberRole(organizationId: string, memberId: string, role: MemberRole, audit: AuditEntry) {
+  changeMemberRole(
+    organizationId: string,
+    memberId: string,
+    role: MemberRole,
+    actorId: string,
+    audit: AuditEntry,
+  ) {
     return this.db.transaction(async (tx) => {
       const members = await this.lockMembers(tx, organizationId);
       const target = members.find((row) => row.id === memberId);
@@ -133,7 +144,7 @@ export class SuperuserRepository {
         return { status: 'last-owner' as const };
       await tx
         .update(member)
-        .set({ role })
+        .set({ role, updatedBy: actorId })
         .where(and(eq(member.id, memberId), eq(member.organizationId, organizationId)));
       await this.insertAudit(
         {

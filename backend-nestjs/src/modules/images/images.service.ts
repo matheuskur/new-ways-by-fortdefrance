@@ -22,7 +22,7 @@ export class ImagesService {
 
   async createUpload(dto: UploadImageDto, session: AuthSession) {
     const organizationId = await this.organizations.requireActiveOrganization(session);
-    const image = await this.repository.create(organizationId, dto.key);
+    const image = await this.repository.create(organizationId, dto.key, session.user.id);
     const url = await this.storage.presignUpload(image.key);
     return {
       id: image.id,

@@ -28,6 +28,23 @@ describe('SuperuserRepository', () => {
 
   beforeEach(() => query.mockReset());
 
+  describe('edição de empresa', () => {
+    it('grava o superusuário como autor da alteração e audita na mesma transação', async () => {
+      respond([['update "organization"', [['org', 'Nova', 'nova', null, null, new Date()]]]]);
+      await repository.updateOrganization('org', { name: 'Nova' }, 'su-1', {
+        ...audit,
+        action: 'organization.update',
+      });
+      const update = query.mock.calls.find(([statement]) =>
+        textOf(statement).startsWith('update "organization"'),
+      );
+      expect(textOf(update?.[0])).toContain('"updated_by" =');
+      expect(textOf(update?.[0])).toContain('"updated_at" =');
+      expect(update?.[1]).toContain('su-1');
+      expect(statements().at(-1)).toBe('commit');
+    });
+  });
+
   describe('cargos e remoção de membros', () => {
     it('bloqueia os vínculos da empresa e recusa rebaixar o último proprietário', async () => {
       respond([
@@ -39,7 +56,9 @@ describe('SuperuserRepository', () => {
           ],
         ],
       ]);
-      await expect(repository.changeMemberRole('org', 'm-1', 'admin', audit)).resolves.toEqual({
+      await expect(
+        repository.changeMemberRole('org', 'm-1', 'admin', 'su-1', audit),
+      ).resolves.toEqual({
         status: 'last-owner',
       });
       const lock = statements().find((sql) => sql.includes('from "member"'));
@@ -60,12 +79,19 @@ describe('SuperuserRepository', () => {
           ],
         ],
       ]);
-      await expect(repository.changeMemberRole('org', 'm-1', 'admin', audit)).resolves.toEqual({
+      await expect(
+        repository.changeMemberRole('org', 'm-1', 'admin', 'su-1', audit),
+      ).resolves.toEqual({
         status: 'ok',
         member: { id: 'm-1', userId: 'ana', role: 'owner' },
         previousRole: 'owner',
       });
       const sql = statements();
+      const update = query.mock.calls.find(([statement]) =>
+        textOf(statement).startsWith('update "member"'),
+      );
+      expect(textOf(update?.[0])).toContain('"updated_by" =');
+      expect(update?.[1]).toContain('su-1');
       expect(sql[0]).toBe('begin');
       expect(sql.findIndex((text) => text.startsWith('update "member"'))).toBeLessThan(
         sql.findIndex((text) => text.startsWith('insert into "superuser_audit_log"')),

@@ -10,6 +10,7 @@ import type { MemoryDB } from 'better-auth/adapters/memory';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { AuthService } from '../../src/modules/auth/auth.service.js';
+import { runAsActor } from '../../src/shared/authorship/actor-context.js';
 import { createAuthOptions } from '../../src/modules/auth/auth.options.js';
 import type { AuthEmailSender } from '../../src/modules/auth/auth-emails.service.js';
 import { DatabaseService } from '../../src/shared/database/database.service.js';
@@ -108,6 +109,12 @@ describe('API HTTP (persistência em memória e S3 simulado)', () => {
     slug: string;
     userId: string;
   }) => Promise<{ id: string }>;
+  let addAsSystem: (body: {
+    userId: string;
+    organizationId: string;
+    role: 'member' | 'admin' | 'owner';
+  }) => Promise<unknown>;
+  const userIdOf = (email: string) => store.user.find((entry) => entry.email === email)!.id;
   // A rota nativa de criação está fechada: empresas nascem por ação de sistema,
   // como faz a área do superusuário, com o usuário do agente como proprietário.
   const createOrganization = async (
@@ -142,6 +149,7 @@ describe('API HTTP (persistência em memória e S3 simulado)', () => {
       rateLimit: { enabled: false },
     });
     createAsSystem = (body) => auth.api.createOrganization({ body });
+    addAsSystem = (body) => auth.api.addMember({ body });
     const { AppModule } = await import('../../src/app.module.js');
     const module = await Test.createTestingModule({ imports: [AppModule] })
       .overrideProvider(CardFeesRepository)
@@ -352,6 +360,18 @@ describe('API HTTP (persistência em memória e S3 simulado)', () => {
     const created = await createOrganization(owner, { name: 'Owner Org', slug: 'owner-org' });
     organizationId = created.id;
     expect(organizationId).toBeTruthy();
+    // Sem contexto de autor, a empresa registra o proprietário e o vínculo fica sem
+    // autor, em vez de atribuir a criação à pessoa errada.
+    const ownerId = userIdOf('owner@example.com');
+    expect(store.organization.find((entry) => entry.id === organizationId)).toMatchObject({
+      createdBy: ownerId,
+      updatedBy: ownerId,
+      updatedAt: expect.any(Date),
+    });
+    expect(
+      store.member.find((entry) => entry.organizationId === organizationId)?.createdBy ?? null,
+    ).toBeNull();
+    expect(created).not.toHaveProperty('createdBy');
     const list = await owner.get('/api/auth/organization/list').expect(200);
     expect(list.body).toEqual(
       expect.arrayContaining([expect.objectContaining({ id: organizationId })]),
@@ -363,6 +383,49 @@ describe('API HTTP (persistência em memória e S3 simulado)', () => {
       .expect(200);
     const activeSession = await owner.get('/api/auth/get-session').expect(200);
     expect(activeSession.body.session.activeOrganizationId).toBe(organizationId);
+  });
+
+  it('grava como autor quem age pela área do superusuário, sem vazar entre chamadas', async () => {
+    const agent = request.agent(app.getHttpServer());
+    await signUpVerified(agent, {
+      name: 'Actor Owner',
+      email: 'actor-owner@example.com',
+      password: 'test-password-123',
+    });
+    const ownerId = userIdOf('actor-owner@example.com');
+    const [created] = await Promise.all([
+      runAsActor('superuser-actor', () =>
+        createAsSystem({ name: 'Actor Org', slug: 'actor-org', userId: ownerId }),
+      ),
+      // Chamada simultânea sem contexto: não herda o autor da outra.
+      createAsSystem({ name: 'Plain Org', slug: 'plain-org', userId: ownerId }),
+    ]);
+    expect(store.organization.find((entry) => entry.id === created.id)).toMatchObject({
+      createdBy: 'superuser-actor',
+      updatedBy: 'superuser-actor',
+    });
+    expect(store.member.find((entry) => entry.organizationId === created.id)).toMatchObject({
+      userId: ownerId,
+      role: 'owner',
+      createdBy: 'superuser-actor',
+      updatedBy: 'superuser-actor',
+    });
+    expect(store.organization.find((entry) => entry.slug === 'plain-org')).toMatchObject({
+      createdBy: ownerId,
+    });
+
+    await signUpVerified(request.agent(app.getHttpServer()), {
+      name: 'Actor Member',
+      email: 'actor-member@example.com',
+      password: 'test-password-123',
+    });
+    const otherId = userIdOf('actor-member@example.com');
+    await runAsActor('superuser-actor', () =>
+      addAsSystem({ userId: otherId, organizationId: created.id, role: 'member' }),
+    );
+    expect(
+      store.member.find((entry) => entry.organizationId === created.id && entry.userId === otherId),
+    ).toMatchObject({ createdBy: 'superuser-actor', updatedBy: 'superuser-actor' });
   });
 
   it('consulta somente as taxas da empresa ativa', async () => {
@@ -434,11 +497,13 @@ describe('API HTTP (persistência em memória e S3 simulado)', () => {
       .set('Origin', 'http://localhost:3000')
       .send({ invitationId: invited.body.id })
       .expect(200);
+    // O vínculo aceito registra quem convidou como autor.
+    const inviterId = userIdOf('inviter@example.com');
     expect(
-      store.member.some(
+      store.member.find(
         (entry) => entry.organizationId === company.body.id && entry.userId === signup.body.user.id,
       ),
-    ).toBe(true);
+    ).toMatchObject({ createdBy: inviterId, updatedBy: inviterId });
   });
 
   it('redefine a senha pelo token enviado e encerra as sessões existentes', async () => {
@@ -713,6 +778,19 @@ describe('API HTTP (persistência em memória e S3 simulado)', () => {
         slug: 'owner-org',
         address: 'Rua Exemplo, 123 - Centro',
       });
+      // A autoria é gravada, mas não sai nas respostas nem é aceita no corpo.
+      expect(saved.body).not.toHaveProperty('updatedBy');
+      expect(saved.body).not.toHaveProperty('createdBy');
+      const stored = store.organization.find((entry) => entry.id === organizationId)!;
+      expect(stored.updatedBy).toBe(user.id);
+      expect(stored.updatedAt).toBeInstanceOf(Date);
+      await owner
+        .post('/api/auth/organization/update')
+        .set('Origin', 'http://localhost:3000')
+        .send({ organizationId, data: { updatedBy: 'forjado', createdBy: 'forjado' } })
+        .expect(200);
+      expect(stored.updatedBy).toBe(user.id);
+      expect(stored.createdBy).not.toBe('forjado');
       const details = await owner
         .get('/api/auth/organization/get-organization')
         .query({ organizationId })
@@ -774,6 +852,10 @@ describe('API HTTP (persistência em memória e S3 simulado)', () => {
       .send({ organizationId, memberId: member.id, role: 'admin' })
       .expect(200);
     expect(emails.sendMemberRoleChanged).toHaveBeenCalledTimes(1);
+    // O hook recebe a pessoa alterada; o autor vem da sessão de quem alterou.
+    expect(store.member.find((entry) => entry.id === member.id)?.updatedBy).toBe(
+      ownerMember.userId,
+    );
     expect(emails.sendMemberRoleChanged).toHaveBeenCalledWith({
       user: expect.objectContaining({ id: member.userId, email: 'other@example.com' }),
       organizationName: 'Owner Org',
@@ -785,6 +867,9 @@ describe('API HTTP (persistência em memória e S3 simulado)', () => {
       .set('Origin', 'http://localhost:3000')
       .send({ organizationId, data: { name: 'Owner Org', email: 'admin@example.com' } })
       .expect(200);
+    expect(store.organization.find((entry) => entry.id === organizationId)?.updatedBy).toBe(
+      member.userId,
+    );
     await outsider
       .post('/api/auth/organization/update-member-role')
       .set('Origin', 'http://localhost:3000')

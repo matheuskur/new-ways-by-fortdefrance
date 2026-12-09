@@ -38,12 +38,13 @@ describe('Gerenciamento HTTP de taxas', () => {
   const audit = { organizationId: 'org-test', createdAt, updatedAt };
   const isoDates = { createdAt: createdAt.toISOString(), updatedAt: updatedAt.toISOString() };
   const repository = {
-    reorderBrands: vi.fn(async (organizationId: string, id: string, ids: string[]) =>
-      organizationId !== 'org-test' || id !== providerId
-        ? 'not-found'
-        : ids.length === 1 && ids[0] === brandId
-          ? 'ok'
-          : 'stale',
+    reorderBrands: vi.fn(
+      async (organizationId: string, id: string, ids: string[], _actor: string) =>
+        organizationId !== 'org-test' || id !== providerId
+          ? 'not-found'
+          : ids.length === 1 && ids[0] === brandId
+            ? 'ok'
+            : 'stale',
     ),
     hasProviderBrands: vi.fn(
       async (organizationId: string, id: string) => organizationId === 'org-test' && id === brandId,
@@ -62,19 +63,22 @@ describe('Gerenciamento HTTP de taxas', () => {
     listBrands: vi.fn(async (organizationId: string) =>
       organizationId === 'org-test' ? [{ ...audit, ...brandData, id: brandId }] : [],
     ),
-    saveProvider: vi.fn(async (organizationId: string, data: typeof provider, id?: string) => {
-      if (data.name === 'Duplicado') throw new Error('db', { cause: { code: '23505' } });
-      return organizationId === 'org-test'
-        ? { ...audit, ...data, id: id ?? providerId }
-        : undefined;
-    }),
+    saveProvider: vi.fn(
+      async (organizationId: string, data: typeof provider, _actor: string, id?: string) => {
+        if (data.name === 'Duplicado') throw new Error('db', { cause: { code: '23505' } });
+        return organizationId === 'org-test'
+          ? { ...audit, ...data, id: id ?? providerId }
+          : undefined;
+      },
+    ),
     findProvider: vi.fn(async (organizationId: string, id: string) =>
       organizationId === 'org-test' && id === providerId ? { id } : undefined,
     ),
-    saveBrand: vi.fn(async (organizationId: string, data: typeof brandData, id?: string) =>
-      organizationId === 'org-test' && (!id || id === brandId)
-        ? { ...audit, ...data, id: id ?? brandId }
-        : undefined,
+    saveBrand: vi.fn(
+      async (organizationId: string, data: typeof brandData, _actor: string, id?: string) =>
+        organizationId === 'org-test' && (!id || id === brandId)
+          ? { ...audit, ...data, id: id ?? brandId }
+          : undefined,
     ),
   };
 
@@ -164,6 +168,19 @@ describe('Gerenciamento HTTP de taxas', () => {
         ...isoDates,
       });
     }
+    // O autor vem da sessão validada, não do corpo.
+    expect(repository.saveProvider).toHaveBeenCalledWith(
+      'org-test',
+      expect.anything(),
+      'owner',
+      undefined,
+    );
+    expect(repository.saveProvider).toHaveBeenCalledWith(
+      'org-test',
+      expect.anything(),
+      'owner',
+      providerId,
+    );
     for (const [method, path] of [
       ['post', '/card-fees/brands'],
       ['patch', `/card-fees/brands/${brandId}`],

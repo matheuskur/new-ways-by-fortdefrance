@@ -5,6 +5,7 @@ import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AuthService } from '../../src/modules/auth/auth.service.js';
+import { currentActor } from '../../src/shared/authorship/actor-context.js';
 import { SuperuserEmailsService } from '../../src/modules/superuser/superuser-emails.service.js';
 import { SuperuserGuard } from '../../src/modules/superuser/superuser.guard.js';
 import { SuperuserOrganizationsController } from '../../src/modules/superuser/superuser-organizations.controller.js';
@@ -33,6 +34,7 @@ describe('Área do superusuário (HTTP)', () => {
   }[];
   let members: Member[];
   const audit: { action: string }[] = [];
+  const actors: (string | undefined)[] = [];
   const restricted = ({ role: _role, ...user }: User) => user;
   const owners = (organizationId: string, exceptId: string) =>
     members.some(
@@ -58,16 +60,24 @@ describe('Área do superusuário (HTTP)', () => {
           user: restricted(users.find((user) => user.id === row.userId)!),
         })),
     ),
-    updateOrganization: vi.fn(async (id: string, data: object, entry: { action: string }) => {
-      const row = organizations.find((item) => item.id === id);
-      if (row) {
-        Object.assign(row, data);
-        audit.push(entry);
-      }
-      return row;
-    }),
+    updateOrganization: vi.fn(
+      async (id: string, data: object, actorId: string, entry: { action: string }) => {
+        const row = organizations.find((item) => item.id === id);
+        if (row) {
+          Object.assign(row, data, { updatedBy: actorId });
+          audit.push(entry);
+        }
+        return row;
+      },
+    ),
     changeMemberRole: vi.fn(
-      async (organizationId: string, memberId: string, role: string, entry: { action: string }) => {
+      async (
+        organizationId: string,
+        memberId: string,
+        role: string,
+        actorId: string,
+        entry: { action: string },
+      ) => {
         const target = members.find(
           (row) => row.id === memberId && row.organizationId === organizationId,
         );
@@ -76,6 +86,7 @@ describe('Área do superusuário (HTTP)', () => {
           return { status: 'last-owner' };
         const previousRole = target.role;
         target.role = role;
+        actors.push(actorId);
         audit.push(entry);
         return { status: 'ok', member: target, previousRole };
       },
@@ -124,6 +135,8 @@ describe('Área do superusuário (HTTP)', () => {
   const api = {
     createOrganization: vi.fn(
       async ({ body }: { body: { name: string; slug: string; userId: string } }) => {
+        // O serviço envolve a ação de sistema no contexto do superusuário.
+        actors.push(currentActor());
         const id = `org-${organizations.length + 1}`;
         organizations.push({
           id,
@@ -139,6 +152,7 @@ describe('Área do superusuário (HTTP)', () => {
     ),
     addMember: vi.fn(
       async ({ body }: { body: { userId: string; organizationId: string; role: string } }) => {
+        actors.push(currentActor());
         members.push({ id: `m-${members.length + 10}`, ...body });
         return {};
       },
@@ -201,6 +215,7 @@ describe('Área do superusuário (HTTP)', () => {
     organizations = [];
     members = [];
     audit.length = 0;
+    actors.length = 0;
     vi.clearAllMocks();
   });
 
@@ -320,6 +335,9 @@ describe('Área do superusuário (HTTP)', () => {
       .send({ role: 'owner' })
       .expect(200);
     await as('root').delete('/superuser/organizations/org-1/members/m-org-1').expect(204);
+    // Criar, adicionar e alterar cargo registram o superusuário como autor.
+    expect(actors).toEqual(['root', 'root', 'root']);
+    expect(organizations.find((row) => row.id === 'org-1')).toMatchObject({ updatedBy: 'root' });
     expect(audit.map((entry) => entry.action)).toEqual([
       'organization.create',
       'organization.update',

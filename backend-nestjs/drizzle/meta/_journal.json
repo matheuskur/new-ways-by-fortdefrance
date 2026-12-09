@@ -99,6 +99,13 @@
       "when": 1796606875327,
       "tag": "0013_superuser",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1796780091250,
+      "tag": "0014_authorship",
+      "breakpoints": true
     }
   ]
 }

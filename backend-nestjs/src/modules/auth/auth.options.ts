@@ -10,6 +10,7 @@ import {
   PASSWORD_RESET_TTL_SECONDS,
 } from './auth-emails.service.js';
 import type { AuthEmailSender } from './auth-emails.service.js';
+import { currentActor } from '../../shared/authorship/actor-context.js';
 
 const logger = new Logger('AuthEmails');
 
@@ -19,6 +20,63 @@ const logger = new Logger('AuthEmails');
  */
 function sendInBackground(description: string, send: () => Promise<void>) {
   void send().catch(() => logger.error(`Não foi possível enviar o e-mail de ${description}.`));
+}
+
+/**
+ * Autoria gravada pelo backend: `input: false` impede enviá-la pelo corpo, mesmo em
+ * chamadas de servidor, e `returned: false` a mantém fora das respostas.
+ */
+const authorshipField = { type: 'string', required: false, input: false, returned: false } as const;
+const authorshipFields = { createdBy: authorshipField, updatedBy: authorshipField };
+
+type AuthorshipContext = {
+  path?: string;
+  context: {
+    returned?: unknown;
+    session?: { user: { id: string } } | null;
+    adapter: {
+      update: (input: {
+        model: string;
+        where: { field: string; value: string }[];
+        update: Record<string, unknown>;
+      }) => Promise<unknown>;
+    };
+  };
+};
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !(value instanceof Error);
+}
+
+/**
+ * Autoria das rotas cujos hooks não a alcançam: alterar cargo (o hook recebe a
+ * pessoa alterada e o adaptador grava só o cargo) e aceitar convite (o hook não
+ * altera o vínculo criado). Roda depois da operação bem-sucedida.
+ */
+async function recordMemberAuthorship(ctx: AuthorshipContext) {
+  const returned = ctx.context.returned;
+  if (!isRecord(returned)) return;
+  const { adapter } = ctx.context;
+  if (ctx.path === '/organization/update-member-role') {
+    const actorId = ctx.context.session?.user.id;
+    if (typeof returned.id !== 'string' || !actorId) return;
+    await adapter.update({
+      model: 'member',
+      where: [{ field: 'id', value: returned.id }],
+      update: { updatedBy: actorId },
+    });
+  }
+  if (ctx.path === '/organization/accept-invitation') {
+    const { member, invitation } = returned;
+    if (!isRecord(member) || !isRecord(invitation)) return;
+    if (typeof member.id !== 'string' || typeof invitation.inviterId !== 'string') return;
+    // Quem convidou decidiu o vínculo e o cargo.
+    await adapter.update({
+      model: 'member',
+      where: [{ field: 'id', value: member.id }],
+      update: { createdBy: invitation.inviterId, updatedBy: invitation.inviterId },
+    });
+  }
 }
 
 function validateOrganizationDetails(data: unknown) {
@@ -73,6 +131,9 @@ export function createAuthOptions(
           });
         }
       }),
+      after: createAuthMiddleware(async (ctx) => {
+        await recordMemberAuthorship(ctx as unknown as AuthorshipContext);
+      }),
     },
     user: {
       additionalFields: {
@@ -111,8 +172,17 @@ export function createAuthOptions(
                 required: false,
                 validator: { input: organizationDetailsSchema.shape.email },
               },
+              ...authorshipFields,
+              updatedAt: {
+                type: 'date',
+                required: false,
+                input: false,
+                returned: false,
+                defaultValue: () => new Date(),
+              },
             },
           },
+          member: { additionalFields: authorshipFields },
         },
         organizationHooks: {
           // A alteração já foi salva: o e-mail não deve fazê-la parecer ter falhado.
@@ -147,17 +217,40 @@ export function createAuthOptions(
               });
             }
           },
-          beforeCreateOrganization: async ({ organization: data }) => ({
-            data: { ...data, ...validateOrganizationDetails(data) },
-          }),
-          beforeUpdateOrganization: async ({ organization: data }) => {
+          // Na criação pela área do superusuário (ação de sistema), `user` é o
+          // proprietário; o autor real vem do contexto (runAsActor).
+          beforeCreateOrganization: async ({ organization: data, user }) => {
+            const actorId = currentActor() ?? user.id;
+            return {
+              data: {
+                ...data,
+                ...validateOrganizationDetails(data),
+                createdBy: actorId,
+                updatedBy: actorId,
+              },
+            };
+          },
+          // `user` é quem entra na empresa, não quem o adiciona: sem contexto, a
+          // autoria fica nula em vez de registrar a pessoa errada.
+          beforeAddMember: async ({ member: data }) => {
+            const actorId = currentActor() ?? null;
+            return { data: { ...data, createdBy: actorId, updatedBy: actorId } };
+          },
+          beforeUpdateOrganization: async ({ organization: data, user }) => {
             if (data.slug !== undefined) {
               throw new APIError('BAD_REQUEST', {
                 code: 'ORGANIZATION_CODE_IMMUTABLE',
                 message: 'O código da empresa não pode ser alterado.',
               });
             }
-            return { data: { ...data, ...validateOrganizationDetails(data) } };
+            return {
+              data: {
+                ...data,
+                ...validateOrganizationDetails(data),
+                updatedBy: currentActor() ?? user.id,
+                updatedAt: new Date(),
+              },
+            };
           },
         },
       }),

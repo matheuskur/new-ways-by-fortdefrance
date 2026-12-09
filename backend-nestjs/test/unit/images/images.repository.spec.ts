@@ -47,13 +47,15 @@ describe('ImagesRepository: isolamento no SQL', () => {
           null,
           'pending',
           new Date(),
+          'user-1',
         ],
       ],
     });
-    await repository.create('org-allowed', 'test-image' as ImageKey);
+    await repository.create('org-allowed', 'test-image' as ImageKey, 'user-1');
     const [statement, values] = query.mock.calls[0];
     expect(statement.text).toContain('insert into "images"');
-    expect(values).toEqual(['org-allowed', 'test-image']);
+    expect(statement.text).toContain('"created_by"');
+    expect(values).toEqual(['org-allowed', 'test-image', 'user-1']);
     expect(new PgDialect().sqlToQuery(schema.images.id.default as SQL).sql).toBe('uuidv7()');
     expect(schema.images.organizationId.notNull).toBe(true);
     expect(schema.images.keyPrefix.notNull).toBe(true);

@@ -20,6 +20,7 @@ const image: Image = {
   size: null,
   status: 'pending',
   createdAt: new Date(),
+  createdBy: 'user-test',
   organizationId: 'org-test',
 };
 const metadata = { ContentType: 'image/png', ContentLength: 123 };
@@ -70,7 +71,7 @@ describe('ImagesService', () => {
       expiresIn: 300,
       headers: { 'If-None-Match': '*' },
     });
-    expect(repository.create).toHaveBeenCalledWith('org-test', 'test-image');
+    expect(repository.create).toHaveBeenCalledWith('org-test', 'test-image', 'user-test');
     expect(storage.presignUpload).toHaveBeenCalledWith(image.key);
     expect(repository.create.mock.invocationCallOrder[0]).toBeLessThan(
       storage.presignUpload.mock.invocationCallOrder[0],

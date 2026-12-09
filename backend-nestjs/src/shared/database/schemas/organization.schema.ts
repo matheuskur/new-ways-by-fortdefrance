@@ -1,5 +1,6 @@
 import { pgTable, text, timestamp, index } from 'drizzle-orm/pg-core';
 import { user } from './auth.schema.js';
+import { authorship } from './authorship.js';
 
 export const organization = pgTable('organization', {
   id: text('id').primaryKey(),
@@ -10,6 +11,11 @@ export const organization = pgTable('organization', {
   logo: text('logo'),
   createdAt: timestamp('created_at').notNull(),
   metadata: text('metadata'),
+  updatedAt: timestamp('updated_at', { withTimezone: true })
+    .notNull()
+    .defaultNow()
+    .$onUpdate(() => new Date()),
+  ...authorship(),
 });
 
 export const member = pgTable(
@@ -26,6 +32,7 @@ export const member = pgTable(
 
     role: text('role').default('member').notNull(),
     createdAt: timestamp('created_at').notNull(),
+    ...authorship(),
   },
   (table) => [
     index('member_organizationId_idx').on(table.organizationId),

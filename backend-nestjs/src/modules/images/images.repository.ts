@@ -8,10 +8,10 @@ import { images } from '../../shared/database/schemas/index.js';
 export class ImagesRepository {
   constructor(@Inject(DatabaseService) private readonly database: DatabaseService) {}
 
-  async create(organizationId: string, prefix: ImageKey) {
+  async create(organizationId: string, prefix: ImageKey, actorId: string) {
     const [image] = await this.database.db
       .insert(images)
-      .values({ organizationId, keyPrefix: prefix })
+      .values({ organizationId, keyPrefix: prefix, createdBy: actorId })
       .returning();
     if (!image) throw new Error('Não foi possível criar a imagem pendente.');
     return image;

@@ -2,6 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import { APIError } from 'better-auth/api';
 import type { AuthSession } from '../auth/auth.factory.js';
 import { AuthService } from '../auth/auth.service.js';
+import { runAsActor } from '../../shared/authorship/actor-context.js';
 import { SuperuserEmailsService } from './superuser-emails.service.js';
 import { superuserErrors } from './superuser-errors.js';
 import { SuperuserRepository, type AuditEntry } from './superuser.repository.js';
@@ -58,15 +59,18 @@ export class SuperuserOrganizationsService {
     try {
       // Sem headers: ação de sistema, que ignora allowUserToCreateOrganization e
       // torna o dono informado proprietário. O hook valida endereço e e-mail.
-      created = await this.authService.auth.api.createOrganization({
-        body: {
-          name: data.name,
-          slug: data.slug,
-          address: data.address ?? undefined,
-          email: data.email ?? undefined,
-          userId: owner.id,
-        },
-      });
+      // runAsActor: os hooks gravam o superusuário como autor, não o proprietário.
+      created = await runAsActor(session.user.id, () =>
+        this.authService.auth.api.createOrganization({
+          body: {
+            name: data.name,
+            slug: data.slug,
+            address: data.address ?? undefined,
+            email: data.email ?? undefined,
+            userId: owner.id,
+          },
+        }),
+      );
     } catch (error) {
       if (betterAuthCode(error) === 'ORGANIZATION_ALREADY_EXISTS')
         throw superuserErrors.organizationSlugTaken();
@@ -90,6 +94,7 @@ export class SuperuserOrganizationsService {
     const row = await this.repository.updateOrganization(
       id,
       data,
+      session.user.id,
       this.audit(session, 'organization.update', id, changed),
     );
     if (!row) throw superuserErrors.organizationNotFound();
@@ -103,9 +108,11 @@ export class SuperuserOrganizationsService {
     try {
       // Ação só de servidor: não confere permissões nem e-mail confirmado, por isso
       // a conta foi validada acima.
-      await this.authService.auth.api.addMember({
-        body: { userId: target.id, organizationId: id, role: data.role },
-      });
+      await runAsActor(session.user.id, () =>
+        this.authService.auth.api.addMember({
+          body: { userId: target.id, organizationId: id, role: data.role },
+        }),
+      );
     } catch (error) {
       const code = betterAuthCode(error);
       if (code === 'USER_IS_ALREADY_A_MEMBER_OF_THIS_ORGANIZATION')
@@ -128,6 +135,7 @@ export class SuperuserOrganizationsService {
       id,
       memberId,
       role,
+      session.user.id,
       this.audit(session, 'member.role', id),
     );
     if (result.status === 'not-found') throw superuserErrors.memberNotFound();

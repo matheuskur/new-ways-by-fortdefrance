@@ -34,6 +34,8 @@ Complementa o [AGENTS.md da raiz](../AGENTS.md). Configuração, rotas e fluxos 
 - Schemas por domínio em `src/shared/database/schemas/` (`auth`, `organization`, `storage`, `user-images`, `taxes`...), exportados em `schemas/index.ts`. Novas tabelas, enums e relações vão para o grupo do domínio; relações entre grupos ficam em `relations.ts`.
 - Configuração em `drizzle.config.ts`; migrações em `drizzle/`, com SQL e metadados versionados.
 - Modele as restrições pelo fluxo atual; não preserve campos ou nulabilidade apenas por compatibilidade com registros antigos.
+- Autoria: entidades de negócio (`organization`, `member`, `tax_providers`, `tax_brands`; `images` só com `created_by`) têm `created_by` e `updated_by` com o id do usuário, pelos helpers de `schemas/authorship.ts`. Sem chave estrangeira, de propósito, para o registro sobreviver à exclusão da conta. O id vem sempre da sessão validada (`session.user.id`), passado como `actorId` obrigatório aos métodos de escrita do repositório; nunca aceite autoria nos DTOs. Ações de sistema (seed e linha de comando) deixam nulo; o autor delas fica na auditoria. As colunas não saem nas respostas da API.
+- Autoria nas rotas do Better Auth: hooks em `auth.options.ts` (campos com `input: false` e `returned: false`). Em ações de sistema sem sessão, envolva a chamada em `runAsActor` (`src/shared/authorship/actor-context.ts`), porque os hooks recebem o proprietário ou o membro, não quem age. Alterar cargo e aceitar convite gravam a autoria no hook `after` global.
 
 ## Autenticação e multiempresa
 
