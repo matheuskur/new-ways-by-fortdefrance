@@ -47,12 +47,12 @@ Os schemas Zod que validam respostas das rotas Nest são ligados ao contrato com
 | `/user-images/[id]`           | Route Handler que redireciona para a URL temporária da foto de perfil no S3                   |
 | `/superusuario`               | Área do superusuário (layout próprio): empresas, criação e busca                              |
 | `/superusuario/empresas/[id]` | Dados cadastrais e equipe da empresa: adicionar, alterar cargo e remover membros              |
-| `/superusuario/usuarios`      | Contas com dados restritos e vínculos                                                         |
+| `/superusuario/usuarios`      | Contas com dados restritos e vínculos; filtro de situação, exclusão lógica e restauração      |
 | `/superusuario/superusuarios` | Superusuários, última concessão e destaque para concessões sem registro                       |
 
 As configurações do usuário e da empresa (dados, membros, cargos, convites e remoção de membros) são modais abertos pelo shell, em `features/user` e `features/organization`.
 
-A área do superusuário fica no grupo `app/(superuser)`, sem sidebar nem empresa ativa: cabeçalho escuro com o filete vermelho da marca e abas Empresas, Usuários e Superusuários (`components/layout/superuser-header.tsx`). O layout e cada página chamam `requireSuperuser()` (`lib/auth-server.ts`), que redireciona para `/empresas` quem não tem o papel. O acesso é um botão no canto da tela `/empresas` (auth shell), visível só para superusuários (`isSuperuser` de `lib/session.ts`); o backend revalida todas as operações.
+A área do superusuário fica no grupo `app/(superuser)`, sem sidebar nem empresa ativa: cabeçalho escuro com o filete vermelho da marca e abas Empresas, Usuários e Superusuários (`components/layout/superuser-header.tsx`). O layout e cada página chamam `requireSuperuser()` (`lib/auth-server.ts`), que redireciona para `/empresas` quem não tem o papel. O acesso é um botão no canto da tela `/empresas` (auth shell), visível só para superusuários (`isSuperuser` de `lib/session.ts`); o backend revalida todas as operações. No login, uma conta excluída recebe a mensagem de conta desativada (`ACCOUNT_DELETED`).
 
 ## Sessão
 

@@ -5,6 +5,7 @@ import {
   adminUserListSchema,
   superuserListSchema,
   toOrganizationPayload,
+  type UserStatus,
   type AddMemberFormData,
   type AdminRole,
   type CreateOrganizationFormData,
@@ -76,16 +77,29 @@ export async function removeMember(id: string, memberId: string) {
 
 export const USERS_PAGE_SIZE = 20
 
+const userPath = (id: string) => `/superuser/users/${encodeURIComponent(id)}`
+
 export async function listUsers(
   search: string,
+  status: UserStatus,
   page: number,
   signal?: AbortSignal
 ) {
   const response = await api.get<unknown>("/superuser/users", {
-    params: { ...(search ? { search } : {}), page },
+    params: { ...(search ? { search } : {}), status, page },
     signal,
   })
   return adminUserListSchema.parse(response.data)
+}
+
+export async function deleteUser(userId: string) {
+  const response = await api.delete(userPath(userId))
+  expectNoContent(response, "A exclusão da conta não foi confirmada.")
+}
+
+export async function restoreUser(userId: string) {
+  const response = await api.post(`${userPath(userId)}/restore`)
+  expectNoContent(response, "A restauração da conta não foi confirmada.")
 }
 
 export async function listSuperusers(signal?: AbortSignal) {

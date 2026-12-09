@@ -115,7 +115,8 @@ export function ConfirmDialog({
           {!view.blockedReason && (
             <Button
               type="button"
-              variant="destructive"
+              // Ações informativas (como restaurar) não usam o botão de perigo.
+              variant={view.tone === "info" ? "default" : "destructive"}
               disabled={pending}
               onClick={onConfirm}
             >

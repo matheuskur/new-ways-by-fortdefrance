@@ -16,17 +16,23 @@ registerHooks({
 const {
   addMemberFormSchema,
   adminOrganizationDetailSchema,
+  adminUserListSchema,
   createOrganizationFormSchema,
   formatActor,
   formatAdminRoles,
   hasOwnerRole,
   slugify,
+  superuserErrorMessages,
   superuserListSchema,
   toOrganizationPayload,
+  userStatusOptions,
 } = await import("../features/superuser/schemas.ts")
 
 test("sugere o código da empresa a partir do nome", () => {
-  assert.equal(slugify("Fort de França — Filial Sul"), "fort-de-franca-filial-sul")
+  assert.equal(
+    slugify("Fort de França — Filial Sul"),
+    "fort-de-franca-filial-sul"
+  )
   assert.equal(slugify("  --Ótica  & Cia!! "), "otica-cia")
   assert.equal(slugify("a".repeat(70)).length, 60)
 })
@@ -115,4 +121,47 @@ test("respostas da área não aceitam dados de usuário fora do permitido", () =
     },
   ])
   assert.equal(superuser.grantedAt, null)
+})
+
+test("lista contas com a data de exclusão e traduz as recusas da exclusão", () => {
+  const user = {
+    id: "ana",
+    name: "Ana",
+    email: "ana@example.com",
+    emailVerified: true,
+    isSuperuser: false,
+    createdAt: "2026-12-01T12:00:00.000Z",
+    memberships: [],
+  }
+  const list = adminUserListSchema.parse({
+    users: [
+      { ...user, deletedAt: "2026-12-08T12:00:00.000Z" },
+      { ...user, id: "bia", deletedAt: null },
+    ],
+    total: 2,
+    page: 0,
+    pageSize: 20,
+  })
+  assert.equal(list.users[0].deletedAt, "2026-12-08T12:00:00.000Z")
+  assert.equal(list.users[1].deletedAt, null)
+  // Sem o campo, a resposta é recusada: o contrato exige a situação da conta.
+  assert.throws(() =>
+    adminUserListSchema.parse({
+      users: [user],
+      total: 1,
+      page: 0,
+      pageSize: 20,
+    })
+  )
+  assert.deepEqual(
+    userStatusOptions.map((option) => option.value),
+    ["all", "active", "deleted"]
+  )
+  for (const code of [
+    "USER_DELETED",
+    "USER_ALREADY_DELETED",
+    "USER_NOT_DELETED",
+    "SELF_DELETE",
+  ])
+    assert.ok(superuserErrorMessages[code])
 })

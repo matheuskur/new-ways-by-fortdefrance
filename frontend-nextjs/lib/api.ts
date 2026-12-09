@@ -39,6 +39,18 @@ export function getErrorCode(error: unknown) {
     : undefined
 }
 
+/** Mensagem devolvida pela API, quando presente; `fallback` caso contrário. */
+export function getErrorMessage(error: unknown, fallback?: string) {
+  if (!axios.isAxiosError(error)) return fallback
+  const data: unknown = error.response?.data
+  return data &&
+    typeof data === "object" &&
+    "message" in data &&
+    typeof data.message === "string"
+    ? data.message
+    : fallback
+}
+
 /** Garante que o servidor confirmou a operação com 204 No Content. */
 export function expectNoContent(response: { status: number }, message: string) {
   if (response.status !== 204) throw new Error(message)

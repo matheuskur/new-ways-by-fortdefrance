@@ -56,6 +56,7 @@ export const adminUserListSchema = apiContract<
       restrictedUserSchema.extend({
         isSuperuser: z.boolean(),
         createdAt: z.iso.datetime(),
+        deletedAt: z.iso.datetime().nullable(),
         memberships: z.array(
           z.object({
             organizationId: z.string().min(1),
@@ -72,6 +73,14 @@ export const adminUserListSchema = apiContract<
 )
 export type AdminUserList = z.infer<typeof adminUserListSchema>
 export type AdminUser = AdminUserList["users"][number]
+
+/** Filtro de situação da aba Usuários (exclusão lógica). */
+export const userStatusOptions = [
+  { value: "all", label: "Todas as contas" },
+  { value: "active", label: "Ativas" },
+  { value: "deleted", label: "Excluídas" },
+] as const
+export type UserStatus = (typeof userStatusOptions)[number]["value"]
 
 export const superuserListSchema = apiContract<
   ApiResponse<"/superuser/superusers", "get">
@@ -205,4 +214,8 @@ export const superuserErrorMessages: Record<string, string> = {
   SUPERUSER_SELF_REVOKE:
     "Você não pode remover o seu próprio acesso de superusuário.",
   LAST_SUPERUSER: "O sistema precisa de ao menos um superusuário.",
+  USER_DELETED: "Esta conta foi excluída. Restaure-a na aba Usuários antes.",
+  USER_ALREADY_DELETED: "Esta conta já estava excluída.",
+  USER_NOT_DELETED: "Esta conta já estava ativa.",
+  SELF_DELETE: "Você não pode excluir a sua própria conta por aqui.",
 }

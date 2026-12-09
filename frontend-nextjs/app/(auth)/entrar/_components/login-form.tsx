@@ -26,6 +26,8 @@ const loginFormSchema = z.object({
 type LoginFormData = z.infer<typeof loginFormSchema>
 
 function loginErrorMessage(error: unknown) {
+  if (getErrorCode(error) === "ACCOUNT_DELETED")
+    return "Esta conta foi desativada. Fale com o administrador do sistema."
   if (getHttpStatus(error) === 401) return "Email ou senha inválidos."
   if (getHttpStatus(error) === 429)
     return "Muitas tentativas. Aguarde alguns instantes e tente novamente."
