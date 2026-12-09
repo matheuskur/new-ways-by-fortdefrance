@@ -7,13 +7,15 @@ const indicators = [
     label: "Entradas hoje",
     value: 0,
     icon: ArrowDownLeft,
-    color: "bg-emerald-50 text-emerald-700",
+    color: "bg-emerald-50 text-emerald-600",
+    accent: "shadow-[inset_0_-3px_0_var(--color-emerald-500)]",
   },
   {
     label: "Saídas hoje",
     value: 0,
     icon: ArrowUpRight,
-    color: "bg-red-50 text-red-700",
+    color: "bg-red-50 text-red-600",
+    accent: "shadow-[inset_0_-3px_0_var(--color-red-500)]",
   },
 ]
 
@@ -24,11 +26,12 @@ export function SidebarDailyIndicators() {
       className="mb-4 h-18 shrink-0 overflow-hidden px-3 transition-[height,margin] duration-200 ease-in-out group-data-[collapsible=icon]:mb-0 group-data-[collapsible=icon]:h-0 motion-reduce:transition-none"
     >
       <div className="grid w-[calc(var(--sidebar-width)-1.5rem-1px)] origin-top-left scale-100 grid-cols-2 gap-2 p-0.5 opacity-100 transition-[scale,opacity] duration-200 ease-in-out group-data-[collapsible=icon]:scale-0 group-data-[collapsible=icon]:opacity-0 motion-reduce:transition-none">
-        {indicators.map(({ label, value, icon: Icon, color }) => (
+        {indicators.map(({ label, value, icon: Icon, color, accent }) => (
           <Card
             key={label}
             size="sm"
-            className="gap-0 rounded-lg py-2.5 shadow-none ring-0"
+            // Filete inferior na cor do indicador, como o da lateral dos itens ativos da sidebar.
+            className={`gap-0 rounded-lg py-2.5 ring-0 ${accent}`}
           >
             <CardContent className="grid gap-2 px-2.5">
               <p className="text-xs whitespace-nowrap text-muted-foreground">
