@@ -269,6 +269,8 @@ export function ProviderDialog({
                   <EntityTimestamps
                     createdAt={provider.createdAt}
                     updatedAt={provider.updatedAt}
+                    createdBy={provider.createdBy}
+                    updatedBy={provider.updatedBy}
                   />
                 )}
                 {canEdit && (

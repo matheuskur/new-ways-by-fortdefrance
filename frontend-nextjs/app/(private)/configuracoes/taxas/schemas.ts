@@ -14,9 +14,13 @@ export const svgLogoSchema = z
   .max(maxLogoLength, "O SVG deve ter até 50.000 caracteres.")
   .refine((value) => svgPattern.test(value), "Envie um arquivo SVG válido.")
 
+/** Autor do registro; nulo em registros antigos e em ações de sistema (seed). */
+const authorSchema = z.object({ id: z.string(), name: z.string() }).nullable()
 const auditSchema = {
   createdAt: z.iso.datetime(),
   updatedAt: z.iso.datetime(),
+  createdBy: authorSchema,
+  updatedBy: authorSchema,
 }
 const installmentsSchema = z.number().int().min(1).max(32767)
 const ratePercentSchema = z.string().regex(/^(?:0|[1-9]\d?)\.\d{2}$/)

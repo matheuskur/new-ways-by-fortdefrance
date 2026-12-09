@@ -41,6 +41,8 @@ const svg = '<svg xmlns="http://www.w3.org/2000/svg"></svg>'
 const dates = {
   createdAt: "2026-01-01T10:00:00.000Z",
   updatedAt: "2026-02-01T12:30:00.000Z",
+  createdBy: { id: "user-1", name: "Ana Souza" },
+  updatedBy: null,
 }
 const provider = { id: providerId, name: "InfinitePay", logo: svg, ...dates }
 const brand = {
@@ -299,6 +301,26 @@ test("exige datas de auditoria nas respostas do catálogo", async () => {
   assert.equal(typeof createdAt, "string")
   mock.method(api, "get", async () => ({
     data: { providers: [withoutCreation], brands: [] },
+  }))
+  await assert.rejects(services.listFeeSettings())
+})
+
+test("exige a autoria nas respostas do catálogo, nula quando não há registro", async () => {
+  mock.method(api, "get", async () => ({
+    data: { providers: [provider], brands: [brand] },
+  }))
+  const settings = await services.listFeeSettings()
+  assert.deepEqual(settings.providers[0].createdBy, {
+    id: "user-1",
+    name: "Ana Souza",
+  })
+  assert.equal(settings.brands[0].updatedBy, null)
+
+  const { createdBy, ...withoutAuthor } = provider
+  assert.ok(createdBy)
+  mock.restoreAll()
+  mock.method(api, "get", async () => ({
+    data: { providers: [withoutAuthor], brands: [] },
   }))
   await assert.rejects(services.listFeeSettings())
 })

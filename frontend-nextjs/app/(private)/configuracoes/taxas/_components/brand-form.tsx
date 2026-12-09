@@ -193,6 +193,8 @@ export function BrandForm({
         <EntityTimestamps
           createdAt={brand.createdAt}
           updatedAt={brand.updatedAt}
+          createdBy={brand.createdBy}
+          updatedBy={brand.updatedBy}
         />
       )}
       <DialogFooter className="-mx-6 -mb-6 border-t bg-muted/60 px-6 py-4 sm:items-center">
