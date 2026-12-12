@@ -7,7 +7,12 @@ import { useForm } from "react-hook-form"
 import { MapPin, UserRound } from "lucide-react"
 import { cn } from "cn"
 import { Checkbox } from "@/components/ui/checkbox"
-import { Field, FieldError, FieldLabel } from "@/components/ui/field"
+import {
+  Field,
+  FieldDescription,
+  FieldError,
+  FieldLabel,
+} from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { SectionCard } from "@/components/ui/section-card"
 import {
@@ -19,6 +24,7 @@ import {
 } from "@/components/ui/select"
 import { BRAZILIAN_STATES } from "@/lib/documents"
 import { maskCpf, maskPhone, maskZipCode, onlyDigits } from "@/lib/masks"
+import { useZipCodeLookup } from "../hooks/use-zip-code-lookup"
 import {
   customerFormSchema,
   emptyCustomerForm,
@@ -60,8 +66,16 @@ export function CustomerForm({
   onSubmit: (values: CustomerFormData) => void
 }) {
   const { errors } = form.formState
-  const hasAddress = form.watch("hasAddress")
+  const noAddress = form.watch("noAddress")
+  const foreign = form.watch("address.foreign")
   const withoutNumber = form.watch("address.withoutNumber")
+  const zipCode = form.watch("address.zipCode")
+  const lookedUpZipCode = form.watch("address.lookedUpZipCode")
+  const zipCodeLookup = useZipCodeLookup(form)
+  // Cidade e UF vêm do ViaCEP enquanto o CEP for o consultado.
+  const locationLocked =
+    zipCodeLookup.pending ||
+    (!!lookedUpZipCode && onlyDigits(zipCode) === lookedUpZipCode)
   const field = (name: string) => `${id}-${name}`
 
   return (
@@ -69,7 +83,7 @@ export function CustomerForm({
       id={id}
       noValidate
       aria-busy={pending}
-      className="grid gap-4 lg:grid-cols-2"
+      className="grid gap-4 lg:grid-cols-[5fr_7fr]"
       onSubmit={form.handleSubmit(onSubmit)}
     >
       <fieldset disabled={pending} className="contents">
@@ -146,54 +160,111 @@ export function CustomerForm({
           icon={MapPin}
           title="Endereço"
           description={
-            hasAddress
-              ? "Com endereço, só o complemento é opcional."
-              : "Opcional. Marque para informar o endereço do cliente."
+            noAddress
+              ? "Endereço não informado."
+              : foreign
+                ? "No exterior: país, logradouro, número e cidade são obrigatórios."
+                : "Informe o CEP para preencher o endereço. Só o complemento é opcional."
           }
           headingLevel={headingLevel}
           action={
-            <Controller
-              control={form.control}
-              name="hasAddress"
-              render={({ field: { value, onChange } }) => (
-                <label className="flex cursor-pointer items-center gap-2 text-sm font-medium">
-                  <Checkbox
-                    checked={value}
-                    onCheckedChange={(checked) => {
-                      onChange(checked)
-                      // Sem endereço, os erros dos campos escondidos não valem mais.
-                      if (!checked) form.clearErrors("address")
-                    }}
-                  />
-                  Informar endereço
-                </label>
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+              {!noAddress && (
+                <Controller
+                  control={form.control}
+                  name="address.foreign"
+                  render={({ field: { value, onChange } }) => (
+                    <label className="flex cursor-pointer items-center gap-2 text-sm font-medium">
+                      <Checkbox
+                        checked={value}
+                        onCheckedChange={(checked) => {
+                          onChange(checked)
+                          // CEP, UF e país não valem de um formato para o outro.
+                          zipCodeLookup.reset()
+                          for (const name of [
+                            "address.zipCode",
+                            "address.state",
+                            "address.country",
+                            "address.lookedUpZipCode",
+                          ] as const)
+                            form.setValue(name, "", { shouldDirty: true })
+                          form.clearErrors("address")
+                        }}
+                      />
+                      Estrangeiro
+                    </label>
+                  )}
+                />
               )}
-            />
+              <Controller
+                control={form.control}
+                name="noAddress"
+                render={({ field: { value, onChange } }) => (
+                  <label className="flex cursor-pointer items-center gap-2 text-sm font-medium">
+                    <Checkbox
+                      checked={value}
+                      onCheckedChange={(checked) => {
+                        onChange(checked)
+                        // Sem endereço, os erros dos campos escondidos não valem mais.
+                        if (checked) form.clearErrors("address")
+                      }}
+                    />
+                    Não informado
+                  </label>
+                )}
+              />
+            </div>
           }
         >
-          {hasAddress && (
-            <div className="grid gap-4 sm:grid-cols-6">
+          {!noAddress && (
+            <div className="grid gap-4 sm:grid-cols-15">
+              {foreign && (
+                <TextField
+                  className="sm:col-span-7"
+                  id={field("country")}
+                  label="País"
+                  error={errors.address?.country?.message}
+                  autoComplete="country-name"
+                  placeholder="Ex.: Portugal"
+                  {...form.register("address.country")}
+                />
+              )}
               <Controller
                 control={form.control}
                 name="address.zipCode"
-                render={({ field: { onChange, ...rest }, fieldState }) => (
+                render={({
+                  field: { onChange, onBlur, ...rest },
+                  fieldState,
+                }) => (
                   <TextField
                     {...rest}
-                    className="sm:col-span-2"
+                    className={foreign ? "sm:col-span-8" : "sm:col-span-6"}
                     id={field("zip-code")}
-                    label="CEP"
+                    label={foreign ? "Código postal (opcional)" : "CEP"}
                     error={fieldState.error?.message}
-                    inputMode="numeric"
-                    autoComplete="postal-code"
-                    placeholder="00000-000"
-                    onChange={(event) =>
-                      onChange(maskZipCode(event.target.value))
+                    description={
+                      zipCodeLookup.pending ? "Buscando o endereço…" : undefined
                     }
+                    inputMode={foreign ? "text" : "numeric"}
+                    autoComplete="postal-code"
+                    placeholder={foreign ? undefined : "00000-000"}
+                    maxLength={foreign ? 20 : undefined}
+                    onChange={(event) =>
+                      onChange(
+                        foreign
+                          ? event.target.value
+                          : maskZipCode(event.target.value)
+                      )
+                    }
+                    onBlur={() => {
+                      onBlur()
+                      void zipCodeLookup.lookup()
+                    }}
                   />
                 )}
               />
               <TextField
-                className="sm:col-span-4"
+                className="sm:col-span-9"
                 id={field("street")}
                 label="Logradouro"
                 error={errors.address?.street?.message}
@@ -201,7 +272,7 @@ export function CustomerForm({
                 placeholder="Rua, avenida…"
                 {...form.register("address.street")}
               />
-              <div className="grid gap-2 sm:col-span-2">
+              <div className="grid gap-2 sm:col-span-6">
                 <Controller
                   control={form.control}
                   name="address.number"
@@ -243,7 +314,7 @@ export function CustomerForm({
                 />
               </div>
               <TextField
-                className="sm:col-span-4"
+                className="sm:col-span-9"
                 id={field("complement")}
                 label="Complemento (opcional)"
                 error={errors.address?.complement?.message}
@@ -252,58 +323,79 @@ export function CustomerForm({
                 {...form.register("address.complement")}
               />
               <TextField
-                className="sm:col-span-3"
+                className={foreign ? "sm:col-span-6" : "sm:col-span-7"}
                 id={field("district")}
-                label="Bairro"
+                label={foreign ? "Bairro (opcional)" : "Bairro"}
                 error={errors.address?.district?.message}
                 {...form.register("address.district")}
               />
-              <TextField
-                className="sm:col-span-2"
-                id={field("city")}
-                label="Cidade"
-                error={errors.address?.city?.message}
-                autoComplete="address-level2"
-                {...form.register("address.city")}
-              />
+              {/* Controller, e não register: campo desativado mantém o valor no envio. */}
               <Controller
                 control={form.control}
-                name="address.state"
-                render={({
-                  field: { value, onChange, onBlur },
-                  fieldState,
-                }) => (
-                  <Field className="sm:col-span-1">
-                    <FieldLabel htmlFor={field("state")}>UF</FieldLabel>
-                    <Select
-                      items={stateItems}
-                      value={value || null}
-                      onValueChange={(next) => onChange(next ?? "")}
-                    >
-                      <SelectTrigger
-                        id={field("state")}
-                        className="w-full shadow-none"
-                        aria-invalid={!!fieldState.error}
-                        aria-describedby={`${field("state")}-error`}
-                        onBlur={onBlur}
-                      >
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent alignItemWithTrigger={false}>
-                        {BRAZILIAN_STATES.map((state) => (
-                          <SelectItem key={state} value={state}>
-                            {state}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                    <FieldError
-                      id={`${field("state")}-error`}
-                      errors={[fieldState.error]}
-                    />
-                  </Field>
+                name="address.city"
+                render={({ field: { ref, ...rest }, fieldState }) => (
+                  <TextField
+                    {...rest}
+                    ref={ref}
+                    className={foreign ? "sm:col-span-8" : "sm:col-span-5"}
+                    id={field("city")}
+                    label="Cidade"
+                    error={fieldState.error?.message}
+                    autoComplete="address-level2"
+                    disabled={!foreign && locationLocked}
+                  />
                 )}
               />
+              {foreign ? (
+                <TextField
+                  className="sm:col-span-7"
+                  id={field("state")}
+                  label="Estado/Província (opcional)"
+                  error={errors.address?.state?.message}
+                  autoComplete="address-level1"
+                  {...form.register("address.state")}
+                />
+              ) : (
+                <Controller
+                  control={form.control}
+                  name="address.state"
+                  render={({
+                    field: { value, onChange, onBlur },
+                    fieldState,
+                  }) => (
+                    <Field className="sm:col-span-3">
+                      <FieldLabel htmlFor={field("state")}>UF</FieldLabel>
+                      <Select
+                        items={stateItems}
+                        value={value || null}
+                        disabled={locationLocked}
+                        onValueChange={(next) => onChange(next ?? "")}
+                      >
+                        <SelectTrigger
+                          id={field("state")}
+                          className="w-full shadow-none"
+                          aria-invalid={!!fieldState.error}
+                          aria-describedby={`${field("state")}-error`}
+                          onBlur={onBlur}
+                        >
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent alignItemWithTrigger={false}>
+                          {BRAZILIAN_STATES.map((state) => (
+                            <SelectItem key={state} value={state}>
+                              {state}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                      <FieldError
+                        id={`${field("state")}-error`}
+                        errors={[fieldState.error]}
+                      />
+                    </Field>
+                  )}
+                />
+              )}
             </div>
           )}
         </SectionCard>
@@ -317,12 +409,15 @@ function TextField({
   id,
   label,
   error,
+  description,
   className,
   ...props
 }: Omit<ComponentProps<typeof Input>, "id"> & {
   id: string
   label: ReactNode
   error?: string
+  /** Texto de apoio sob o campo, anunciado pelo leitor de tela. */
+  description?: string
 }) {
   return (
     <Field className={cn(className)}>
@@ -330,9 +425,16 @@ function TextField({
       <Input
         id={id}
         aria-invalid={!!error}
-        aria-describedby={`${id}-error`}
+        aria-describedby={
+          description ? `${id}-error ${id}-description` : `${id}-error`
+        }
         {...props}
       />
+      {description && (
+        <FieldDescription id={`${id}-description`} aria-live="polite">
+          {description}
+        </FieldDescription>
+      )}
       <FieldError
         id={`${id}-error`}
         errors={[error ? { message: error } : undefined]}

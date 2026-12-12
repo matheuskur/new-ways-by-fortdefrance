@@ -90,7 +90,7 @@ export function CustomerDialog({
     >
       <DialogContent
         showCloseButton={!busy}
-        className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-[calc(100%-3rem)] lg:max-w-5xl"
+        className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-[min(72rem,calc(100%-3rem))]"
       >
         {creating || query.data ? (
           <CustomerDialogBody

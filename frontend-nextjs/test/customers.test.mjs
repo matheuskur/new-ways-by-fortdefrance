@@ -84,6 +84,7 @@ const filled = {
   phone: "(51) 9 9617-4061",
 }
 const address = {
+  ...emptyCustomerForm.address,
   zipCode: "90010-000",
   street: "Rua dos Andradas",
   number: "",
@@ -101,38 +102,64 @@ const paths = (data) => {
 }
 
 test("formulário exige nome, CPF e celular válidos; e-mail e nascimento são opcionais", () => {
-  assert.deepEqual(paths(filled), [])
-  assert.deepEqual(paths({ ...filled, cpf: "111.111.111-11" }), ["cpf"])
-  assert.deepEqual(paths({ ...filled, phone: "(51) 3333-4444" }), ["phone"])
-  assert.deepEqual(paths({ ...filled, email: "sem-arroba" }), ["email"])
-  assert.deepEqual(paths({ ...filled, birthDate: "1899-12-31" }), ["birthDate"])
-  assert.deepEqual(paths({ ...filled, name: "Jo" }), ["name"])
+  // Só os dados pessoais: o endereço fica como Não informado.
+  const person = { ...filled, noAddress: true }
+  assert.deepEqual(paths(person), [])
+  assert.deepEqual(paths({ ...person, cpf: "111.111.111-11" }), ["cpf"])
+  assert.deepEqual(paths({ ...person, phone: "(51) 3333-4444" }), ["phone"])
+  assert.deepEqual(paths({ ...person, email: "sem-arroba" }), ["email"])
+  assert.deepEqual(paths({ ...person, birthDate: "1899-12-31" }), ["birthDate"])
+  assert.deepEqual(paths({ ...person, name: "Jo" }), ["name"])
 })
 
-test("endereço só é validado quando marcado, e o número pode faltar com Sem número", () => {
-  // Campos de endereço vazios não bloqueiam o cadastro sem endereço.
-  assert.deepEqual(paths({ ...filled, hasAddress: false }), [])
-  assert.deepEqual(paths({ ...filled, hasAddress: true, address }), [])
+test("endereço é obrigatório, salvo com Não informado; o número pode faltar com Sem número", () => {
+  // O formulário vazio exige endereço; Não informado dispensa os campos.
+  assert.ok(paths(filled).includes("address.zipCode"))
+  assert.deepEqual(paths({ ...filled, noAddress: true }), [])
+  assert.deepEqual(paths({ ...filled, address }), [])
   assert.deepEqual(
-    paths({
-      ...filled,
-      hasAddress: true,
-      address: { ...address, withoutNumber: false },
-    }),
+    paths({ ...filled, address: { ...address, withoutNumber: false } }),
     ["address.number"]
   )
   assert.deepEqual(
-    paths({
-      ...filled,
-      hasAddress: true,
-      address: { ...address, zipCode: "9001", state: "" },
-    }),
+    paths({ ...filled, address: { ...address, zipCode: "9001", state: "" } }),
     ["address.zipCode", "address.state"]
   )
 })
 
+const foreign = {
+  ...emptyCustomerForm.address,
+  foreign: true,
+  country: " Portugal ",
+  street: "Rua Augusta",
+  number: "100",
+  city: "Lisboa",
+}
+
+test("estrangeiro exige país e deixa CEP, bairro e estado livres e opcionais", () => {
+  assert.deepEqual(paths({ ...filled, address: foreign }), [])
+  assert.deepEqual(
+    paths({ ...filled, address: { ...foreign, zipCode: "SW1A 1AA" } }),
+    []
+  )
+  assert.deepEqual(
+    paths({ ...filled, address: { ...foreign, country: " " } }),
+    ["address.country"]
+  )
+  assert.deepEqual(toCustomerPayload({ ...filled, address: foreign }).address, {
+    street: "Rua Augusta",
+    number: "100",
+    complement: null,
+    city: "Lisboa",
+    country: "Portugal",
+    zipCode: null,
+    district: null,
+    state: null,
+  })
+})
+
 test("envia sem máscaras e com nulos; lê o cliente salvo com as máscaras", () => {
-  const payload = toCustomerPayload({ ...filled, hasAddress: true, address })
+  const payload = toCustomerPayload({ ...filled, address })
   assert.deepEqual(payload, {
     name: "João da Silva",
     cpf: "52998224725",
@@ -147,11 +174,12 @@ test("envia sem máscaras e com nulos; lê o cliente salvo com as máscaras", ()
       district: "Centro Histórico",
       city: "Porto Alegre",
       state: "RS",
+      country: null,
     },
   })
-  assert.equal(toCustomerPayload(filled).address, null)
+  assert.equal(toCustomerPayload({ ...filled, noAddress: true }).address, null)
 
-  const form = toCustomerForm({
+  const saved = {
     id: "019a1234-5678-7000-8000-123456789001",
     ...payload,
     name: "JOÃO DA SILVA",
@@ -159,12 +187,32 @@ test("envia sem máscaras e com nulos; lê o cliente salvo com as máscaras", ()
     updatedAt: "2026-01-01T10:00:00.000Z",
     createdBy: null,
     updatedBy: null,
-  })
+  }
+  const form = toCustomerForm(saved)
   assert.equal(form.cpf, "529.982.247-25")
   assert.equal(form.phone, "(51) 9 9617-4061")
-  assert.equal(form.hasAddress, true)
+  assert.equal(form.noAddress, false)
+  assert.equal(form.address.foreign, false)
   assert.equal(form.address.zipCode, "90010-000")
   assert.equal(form.address.withoutNumber, true)
+  // Na edição, Cidade e UF começam liberados: não houve consulta ao ViaCEP.
+  assert.equal(form.address.lookedUpZipCode, "")
+  assert.equal(toCustomerForm({ ...saved, address: null }).noAddress, true)
+
+  const abroad = toCustomerForm({
+    ...saved,
+    address: {
+      ...payload.address,
+      country: "Portugal",
+      zipCode: "1100-053",
+      state: null,
+      district: null,
+    },
+  })
+  assert.equal(abroad.address.foreign, true)
+  assert.equal(abroad.address.country, "Portugal")
+  // Código postal estrangeiro fica como foi salvo, sem a máscara de CEP.
+  assert.equal(abroad.address.zipCode, "1100-053")
 })
 
 test("busca, página e cliente aberto ficam na URL da tela Buscar", () => {

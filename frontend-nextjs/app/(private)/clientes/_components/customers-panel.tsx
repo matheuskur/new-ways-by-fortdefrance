@@ -90,9 +90,7 @@ export function CustomersPanel({
         id: "cpf",
         header: "CPF",
         cell: ({ row: { original } }) => (
-          <span className="whitespace-nowrap">
-            {formatCpf(original.cpf)}
-          </span>
+          <span className="whitespace-nowrap">{formatCpf(original.cpf)}</span>
         ),
       },
       {
@@ -113,12 +111,12 @@ export function CustomersPanel({
       {
         id: "city",
         header: "Cidade/UF",
-        cell: ({ row: { original } }) =>
-          original.city && original.state ? (
-            `${original.city}/${original.state}`
-          ) : (
-            <span className="text-muted-foreground">—</span>
-          ),
+        cell: ({ row: { original } }) => {
+          const { city, state, country } = original
+          if (!city) return <span className="text-muted-foreground">—</span>
+          // No exterior, o país no lugar da UF.
+          return country ? `${city}, ${country}` : `${city}/${state}`
+        },
       },
       {
         id: "actions",

@@ -6,7 +6,7 @@ Ideias registradas como "fora do escopo" nos planos, em TODOs do código e nos p
 
 ## Clientes
 
-- Preencher o endereço pelo CEP com o ViaCEP, pelo backend.
+- Consultar o ViaCEP pelo backend (hoje a consulta é feita direto do navegador), se for preciso cache, limite de uso ou validar a cidade com o código do IBGE.
 - Obter a data de nascimento pelo CPF.
 - Vincular clientes a ordens de serviço e veículos.
 - Importar e exportar clientes em lote.

@@ -20,7 +20,10 @@ export const customerSummarySchema = z.object({
   phone: z.string().regex(/^\d{11}$/),
   email: z.string().nullable(),
   city: z.string().nullable(),
-  state: stateSchema.nullable(),
+  /** UF no Brasil; estado livre no exterior. */
+  state: z.string().nullable(),
+  /** País do endereço no exterior; nulo no Brasil ou sem endereço. */
+  country: z.string().nullable(),
 })
 export type CustomerSummary = z.infer<typeof customerSummarySchema>
 
@@ -36,27 +39,31 @@ export const customerListSchema = apiContract<
 )
 export type CustomerList = z.infer<typeof customerListSchema>
 
+/** `country` nulo indica o Brasil, com CEP, bairro e UF preenchidos. */
 const customerAddressSchema = z.object({
-  zipCode: z.string().regex(/^\d{8}$/),
+  zipCode: z.string().nullable(),
   street: z.string(),
   number: z.string().nullable(),
   complement: z.string().nullable(),
-  district: z.string(),
+  district: z.string().nullable(),
   city: z.string(),
-  state: stateSchema,
+  state: z.string().nullable(),
+  country: z.string().nullable(),
 })
 
 export const customerSchema = apiContract<
   ApiResponse<"/customers/{id}", "get">
 >()(
-  customerSummarySchema.omit({ city: true, state: true }).extend({
-    birthDate: z.iso.date().nullable(),
-    address: customerAddressSchema.nullable(),
-    createdAt: z.iso.datetime(),
-    updatedAt: z.iso.datetime(),
-    createdBy: authorSchema,
-    updatedBy: authorSchema,
-  })
+  customerSummarySchema
+    .omit({ city: true, state: true, country: true })
+    .extend({
+      birthDate: z.iso.date().nullable(),
+      address: customerAddressSchema.nullable(),
+      createdAt: z.iso.datetime(),
+      updatedAt: z.iso.datetime(),
+      createdBy: authorSchema,
+      updatedBy: authorSchema,
+    })
 )
 export type Customer = z.infer<typeof customerSchema>
 
@@ -104,9 +111,18 @@ export const customerFormSchema = z
           !value || (value >= "1900-01-01" && value <= todayInBrazil()),
         "A data de nascimento deve estar entre 1900 e hoje."
       ),
-    hasAddress: z.boolean(),
+    /** "Não informado": cadastra sem endereço. Sem ela, o endereço é obrigatório. */
+    noAddress: z.boolean(),
     address: z.object({
+      /** "Estrangeiro": endereço no exterior, com país e sem consulta de CEP. */
+      foreign: z.boolean(),
+      country: z.string(),
       zipCode: z.string(),
+      /**
+       * CEP (só dígitos) cujo endereço veio do ViaCEP. Enquanto o CEP do campo
+       * for este, Cidade e UF ficam travados; vazio quando não houve consulta.
+       */
+      lookedUpZipCode: z.string(),
       street: z.string(),
       number: z.string(),
       withoutNumber: z.boolean(),
@@ -116,13 +132,10 @@ export const customerFormSchema = z
       state: z.string(),
     }),
   })
-  .superRefine(({ hasAddress, address }, context) => {
-    // Endereço é tudo ou nada: só valida os campos quando ele foi marcado.
-    if (!hasAddress) return
-    const fields = z.object({
-      zipCode: z
-        .string()
-        .refine((value) => /^\d{8}$/.test(onlyDigits(value)), "CEP inválido."),
+  .superRefine(({ noAddress, address }, context) => {
+    // Endereço é tudo ou nada: sem ele, os campos não são validados.
+    if (noAddress) return
+    const shared = {
       street: required("Informe o logradouro.").max(
         200,
         "Use no máximo 200 caracteres."
@@ -132,16 +145,36 @@ export const customerFormSchema = z
         : z
             .string()
             .regex(/^\d{1,10}$/, "Informe o número ou marque Sem número."),
-      district: required("Informe o bairro.").max(
-        120,
-        "Use no máximo 120 caracteres."
-      ),
       city: required("Informe a cidade.").max(
         120,
         "Use no máximo 120 caracteres."
       ),
-      state: stateSchema,
-    })
+    }
+    const fields = address.foreign
+      ? z.object({
+          ...shared,
+          country: required("Informe o país.").max(
+            80,
+            "Use no máximo 80 caracteres."
+          ),
+          zipCode: z.string().trim().max(20, "Use no máximo 20 caracteres."),
+          district: z.string().trim().max(120, "Use no máximo 120 caracteres."),
+          state: z.string().trim().max(120, "Use no máximo 120 caracteres."),
+        })
+      : z.object({
+          ...shared,
+          zipCode: z
+            .string()
+            .refine(
+              (value) => /^\d{8}$/.test(onlyDigits(value)),
+              "CEP inválido."
+            ),
+          district: required("Informe o bairro.").max(
+            120,
+            "Use no máximo 120 caracteres."
+          ),
+          state: stateSchema,
+        })
     const result = fields.safeParse(address)
     if (result.success) return
     for (const issue of result.error.issues)
@@ -160,9 +193,12 @@ export const emptyCustomerForm: CustomerFormData = {
   phone: "",
   email: "",
   birthDate: "",
-  hasAddress: false,
+  noAddress: false,
   address: {
+    foreign: false,
+    country: "",
     zipCode: "",
+    lookedUpZipCode: "",
     street: "",
     number: "",
     withoutNumber: false,
@@ -176,47 +212,67 @@ export const emptyCustomerForm: CustomerFormData = {
 /** Valores do formulário a partir do cliente salvo, com as máscaras aplicadas. */
 export function toCustomerForm(customer: Customer): CustomerFormData {
   const { address } = customer
+  const foreign = address?.country != null
   return {
     name: customer.name,
     cpf: maskCpf(customer.cpf),
     phone: maskPhone(customer.phone),
     email: customer.email ?? "",
     birthDate: customer.birthDate ?? "",
-    hasAddress: address !== null,
+    noAddress: address === null,
     address: address
       ? {
-          zipCode: maskZipCode(address.zipCode),
+          foreign,
+          country: address.country ?? "",
+          zipCode: foreign
+            ? (address.zipCode ?? "")
+            : maskZipCode(address.zipCode ?? ""),
+          lookedUpZipCode: "",
           street: address.street,
           number: address.number ?? "",
           withoutNumber: address.number === null,
           complement: address.complement ?? "",
-          district: address.district,
+          district: address.district ?? "",
           city: address.city,
-          state: address.state,
+          state: address.state ?? "",
         }
       : emptyCustomerForm.address,
   }
 }
 
+/** Endereço enviado à API: no exterior, campos opcionais vazios viram `null`. */
+function toAddressPayload(address: CustomerFormData["address"]) {
+  const shared = {
+    street: address.street.trim(),
+    number: address.withoutNumber ? null : address.number,
+    complement: address.complement.trim() || null,
+    city: address.city.trim(),
+  }
+  if (address.foreign)
+    return {
+      ...shared,
+      country: address.country.trim(),
+      zipCode: address.zipCode.trim() || null,
+      district: address.district.trim() || null,
+      state: address.state.trim() || null,
+    }
+  return {
+    ...shared,
+    country: null,
+    zipCode: onlyDigits(address.zipCode),
+    district: address.district.trim(),
+    state: stateSchema.parse(address.state),
+  }
+}
+
 /** Corpo enviado à API: sem máscaras, com nulos onde o campo ficou vazio. */
 export function toCustomerPayload(data: CustomerFormData) {
-  const { address } = data
   return {
     name: data.name.trim(),
     cpf: onlyDigits(data.cpf),
     phone: onlyDigits(data.phone),
     email: data.email.trim() || null,
     birthDate: data.birthDate || null,
-    address: data.hasAddress
-      ? {
-          zipCode: onlyDigits(address.zipCode),
-          street: address.street.trim(),
-          number: address.withoutNumber ? null : address.number,
-          complement: address.complement.trim() || null,
-          district: address.district.trim(),
-          city: address.city.trim(),
-          state: stateSchema.parse(address.state),
-        }
-      : null,
+    address: data.noAddress ? null : toAddressPayload(data.address),
   }
 }
