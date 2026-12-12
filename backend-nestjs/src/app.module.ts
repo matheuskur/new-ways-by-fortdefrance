@@ -9,6 +9,7 @@ import { OrganizationModule } from './modules/organization/organization.module.j
 import { EmailModule } from './shared/email/email.module.js';
 import { CardFeesModule } from './modules/card-fees/card-fees.module.js';
 import { SuperuserModule } from './modules/superuser/superuser.module.js';
+import { CustomersModule } from './modules/customers/customers.module.js';
 
 @Module({
   imports: [
@@ -25,6 +26,7 @@ import { SuperuserModule } from './modules/superuser/superuser.module.js';
     EmailModule,
     CardFeesModule,
     SuperuserModule,
+    CustomersModule,
   ],
   providers: [{ provide: APP_PIPE, useClass: StandardSchemaValidationPipe }],
 })

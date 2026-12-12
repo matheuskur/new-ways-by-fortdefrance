@@ -1,3 +1,4 @@
+import { customers } from './customers.schema.js';
 import { taxProviders } from './taxes.schema.js';
 import { userImages } from './user-images.schema.js';
 import { relations } from 'drizzle-orm';
@@ -62,6 +63,13 @@ export const userImageRelations = relations(userImages, ({ one }) => ({
 export const taxProviderOrganizationRelations = relations(taxProviders, ({ one }) => ({
   organization: one(organization, {
     fields: [taxProviders.organizationId],
+    references: [organization.id],
+  }),
+}));
+
+export const customerOrganizationRelations = relations(customers, ({ one }) => ({
+  organization: one(organization, {
+    fields: [customers.organizationId],
     references: [organization.id],
   }),
 }));

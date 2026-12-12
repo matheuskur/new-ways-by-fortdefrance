@@ -113,6 +113,13 @@
       "when": 1796781457527,
       "tag": "0015_user_soft_delete",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1797041029616,
+      "tag": "0016_customers",
+      "breakpoints": true
     }
   ]
 }

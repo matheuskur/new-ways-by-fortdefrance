@@ -153,7 +153,7 @@ A exclusão é recusada para a própria conta (`SELF_DELETE`), para quem é o ú
 
 ## Autoria dos registros
 
-Empresas, vínculos, provedores e bandeiras de taxas guardam `created_by` e `updated_by`; imagens, só `created_by`. As colunas têm o id do usuário da sessão, sem chave estrangeira, e não aparecem nas respostas da API. Ficam nulas nas linhas anteriores à migração `0014_authorship` e nas ações do seed e da linha de comando, registradas em `superuser_audit_log`. A empresa ganhou também `updated_at`.
+Empresas, vínculos, provedores e bandeiras de taxas, clientes e seus endereços guardam `created_by` e `updated_by`; imagens, só `created_by`. As colunas têm o id do usuário da sessão, sem chave estrangeira, e não aparecem nas respostas da API. Ficam nulas nas linhas anteriores à migração `0014_authorship` e nas ações do seed e da linha de comando, registradas em `superuser_audit_log`. A empresa ganhou também `updated_at`.
 
 | Operação                                                | Autor gravado                    |
 | ------------------------------------------------------- | -------------------------------- |
@@ -162,6 +162,7 @@ Empresas, vínculos, provedores e bandeiras de taxas guardam `created_by` e `upd
 | Alterar cargo (proprietário ou superusuário)            | quem alterou                     |
 | Aceitar convite                                         | quem convidou                    |
 | Criar, editar e reordenar taxas; enviar imagem          | o usuário da sessão              |
+| Cadastrar, editar e excluir clientes                    | o usuário da sessão              |
 
 ## Taxas de cartão
 
@@ -180,6 +181,25 @@ Catálogo por empresa: `tax_providers` (provedores, nome único por empresa, log
 | DELETE | `/card-fees/brands/:id`                 | Remove bandeira                                            |
 
 Percentuais são strings com duas casas, de `0.00` a `99.99`. Não envie `organizationId`: a empresa vem da sessão validada, e só owner/admin alteram dados.
+
+## Clientes
+
+Cadastro por empresa: `customers` (nome, CPF, celular, e-mail e data de nascimento opcionais) e `customer_addresses` (no máximo um endereço por cliente, removido junto com ele). Qualquer membro busca, cadastra e edita; só owner/admin excluem.
+
+| Método | Rota             | Uso                                                                   |
+| ------ | ---------------- | --------------------------------------------------------------------- |
+| GET    | `/customers`     | Busca paginada `?search=&page=` (20 por página, `page` a partir de 0) |
+| GET    | `/customers/:id` | Detalhe com endereço, datas e autores                                 |
+| POST   | `/customers`     | Cadastra                                                              |
+| PATCH  | `/customers/:id` | Edita o cliente e substitui o endereço (`address: null` o remove)     |
+| DELETE | `/customers/:id` | Exclusão lógica (204), só owner/admin                                 |
+
+- **Normalização:** o DTO grava o nome em maiúsculas (`pt-BR`, com acentos) e CPF, celular e CEP só com dígitos, aceitando a entrada com máscara. O banco confirma o formato com `check`.
+- **Validação:** CPF pelos dígitos verificadores (`src/shared/validation/cpf.ts`, sem sequências repetidas); só celular brasileiro com DDD válido e 9 na frente; UF da lista das 27; data de nascimento entre 1900 e hoje no fuso de São Paulo. O e-mail é opcional e pode repetir. O endereço vem completo ou nulo, e `number: null` indica "sem número".
+- **CPF único por empresa** entre os clientes não excluídos (índice parcial). A repetição, inclusive em corrida, devolve `409` com `code: 'CUSTOMER_CPF_TAKEN'` e o `customerId` existente.
+- **Busca por "contém":** nome e e-mail com `unaccent(...) ilike unaccent('%termo%')`, ignorando acentos e caixa (extensão `unaccent`, criada pela migração `0016_customers`). Um termo só com dígitos e pontuação também procura no CPF e no celular. `%`, `_` e `\` valem como texto.
+- **Exclusão lógica** (`deleted_at`/`deleted_by`): as futuras ordens de serviço vão referenciar o cliente. O excluído some das rotas, e o CPF fica livre para novo cadastro.
+- **Dados pessoais:** todas as rotas respondem com `Cache-Control: private, no-store`, e os dados não vão para logs nem para a auditoria.
 
 ## Seeds
 
