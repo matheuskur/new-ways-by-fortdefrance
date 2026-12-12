@@ -17,7 +17,7 @@ Os `README.md` de cada subprojeto descrevem configuração, rotas e fluxos imple
 
 - Planos temporários ficam em `temp-docs/`, um arquivo por iniciativa, nomeado `NN-assunto.md` em ordem de prioridade, com objetivo, tarefas em checklist e critério de conclusão.
 - Ao implementar um plano, marque as tarefas concluídas e registre desvios no próprio arquivo.
-- Plano implementado ou descartado vai para `temp-docs/history/` com `git mv`, mantendo o nome. No topo, informe a data e o resultado (concluído ou descartado, e o motivo), no mesmo commit da implementação ou em um commit `docs` logo depois.
+- Plano implementado ou descartado vai para `temp-docs/history/` com `git mv`, mantendo o nome. No topo, informe a data e o resultado (concluído ou descartado, e o motivo), junto com as alterações da implementação.
 - Planos em `history/` são registro histórico: não os siga como instruções atuais.
 
 ## Regras gerais
@@ -30,6 +30,12 @@ Os `README.md` de cada subprojeto descrevem configuração, rotas e fluxos imple
 - Entidades editáveis no frontend têm `createdAt` e `updatedAt` em ISO 8601 nas respostas da API (o backend converte no mapper; o frontend exibe com `EntityTimestamps`).
 - Execute as verificações indicadas no `AGENTS.md` do subprojeto e informe o resultado e as limitações.
 
+## Branches, worktrees e commits
+
+- Trabalhe diretamente na `develop`, no checkout principal. Não crie branches nem worktrees para uma tarefa única.
+- Use worktrees separados (`.claude/worktrees/`) só quando houver mais de um trabalho em andamento ao mesmo tempo, para que um não interfira no outro. Ao terminar, leve as alterações para a `develop` sem commit e remova o worktree e a branch auxiliar.
+- Nunca faça commit: deixe as alterações no working tree para o usuário revisar e commitar. Commit, merge e push só quando o usuário pedir explicitamente naquela conversa.
+
 ## Commits — Conventional Commits
 
 Formato: `<tipo>(<escopo opcional>): <descrição>`.
@@ -39,7 +45,7 @@ Formato: `<tipo>(<escopo opcional>): <descrição>`.
 - Escreva descrição, corpo e rodapés em português; preserve tipos, escopos técnicos e marcadores como `BREAKING CHANGE:`.
 - Descrição curta e objetiva sobre o resultado. Separe alterações independentes em commits coerentes, apenas com os arquivos pertinentes.
 - Mudanças incompatíveis: `!` após o tipo ou escopo e explicação no rodapé `BREAKING CHANGE:`.
-- Não faça push sem solicitação do usuário.
+- Quando o usuário pedir um commit, siga este formato. Não faça push sem solicitação do usuário.
 
 ```text
 feat(backend): adicionar envio e listagem de imagens de carros
