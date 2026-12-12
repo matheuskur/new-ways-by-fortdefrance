@@ -1,6 +1,6 @@
 # 12 — Migração do backend de Drizzle para Prisma ORM
 
-**Situação (2026-12-12):** implementado na branch `refactor/backend-prisma`, exceto as ações nos bancos de cada ambiente, o _squash_ da linha de base e o CI (plano 03). Desvios na seção "Desvios da implementação".
+> **Concluído em 12/12/2026.** Implementado em `5a2021bb`, `c4113701` e `7deba94d`, já na `develop`. O banco de desenvolvimento foi recriado só com as migrações do Prisma (`migrate reset`) e o schema `drizzle` foi apagado. Outro banco que exista (produção) precisa do `migrate resolve --applied 0_init` descrito no README. Ficaram de fora, registrados em `features-futuras.md`: o _squash_ da linha de base (até lá, `0_init` usa `uuidv7()` e o projeto ainda exige o PostgreSQL 18) e os testes na versão mínima do PostgreSQL. O CI está no plano 03. Desvios na seção "Desvios da implementação".
 
 **Prioridade:** média · **Esforço:** grande (6 a 9 dias) · **Depende de:** 11 (clientes) concluído e etapa B do plano 04 (PostgreSQL real nos testes), que aqui passa a ser obrigatória
 
@@ -90,7 +90,7 @@ O Prisma não tem bloqueio de linha nem lock consultivo. As invariantes ficam pr
 
 - [x] Plano 11 (clientes) concluído e no `develop`. O repositório de clientes entra nesta migração.
 - [x] Etapa B do plano 04 pronta: `testcontainers` com PostgreSQL e o script `test:integration` (PostgreSQL 18 até o _squash_ da etapa 6, porque a linha de base ainda usa `uuidv7()`). Os testes de concorrência e de constraints desta migração dependem dela.
-- [ ] Inventário do banco de cada ambiente (desenvolvimento e produção, se existir): migrações do Drizzle aplicadas (`drizzle.__drizzle_migrations`) e versão do PostgreSQL. Todos os ambientes precisam estar na última migração (`0016_customers` ou posterior) antes da linha de base. **Pendente (ação do usuário):** só o banco local foi conferido, num contêiner descartável com as migrações do Drizzle.
+- [x] Inventário do banco de cada ambiente (desenvolvimento e produção, se existir): migrações do Drizzle aplicadas (`drizzle.__drizzle_migrations`) e versão do PostgreSQL. Todos os ambientes precisam estar na última migração (`0016_customers` ou posterior) antes da linha de base. **Feito** no banco de desenvolvimento, recriado com `prisma migrate reset` em 12/12/2026. Nenhum outro ambiente foi conferido.
 
 ### Etapa 1 — Infraestrutura do Prisma, convivendo com o Drizzle
 
@@ -148,7 +148,7 @@ O Prisma não tem bloqueio de linha nem lock consultivo. As invariantes ficam pr
   - `prisma migrate diff --from-empty --to-schema prisma/schema --script`;
   - acrescentar à mão o que o schema não expressa: as CHECK atuais, as colunas calculadas (só nesta linha de base, pois saem na etapa 5) e a extensão `unaccent`, enquanto existir.
 - [x] Verificar a equivalência: aplicar `0_init` num PostgreSQL vazio do testcontainers e as migrações do Drizzle em outro, e comparar os dois com `pg_dump --schema-only` (só no teste, não na aplicação). A diferença tem de ser vazia, exceto a tabela de controle de cada ferramenta.
-- [ ] Bancos existentes: `prisma migrate resolve --applied 0_init`, executado pelo usuário em cada ambiente e documentado no README. **Pendente (ação do usuário):** comando documentado no README.
+- [x] Bancos existentes: `prisma migrate resolve --applied 0_init`, executado pelo usuário em cada ambiente e documentado no README. **Dispensado** no banco de desenvolvimento, recriado do zero; o comando segue no README para outros bancos.
 
 ### Etapa 3 — `PrismaService` e repositórios, módulo a módulo
 
@@ -214,13 +214,13 @@ Criar com `prisma migrate dev --create-only`, revisar o SQL e só então aplicar
 
 - [x] Remover `drizzle-orm`, `drizzle-kit` e `@better-auth/drizzle-adapter`, além de `drizzle.config.ts`, `src/shared/database/schemas/`, `DatabaseService` e os scripts antigos.
 - [x] Remover a pasta `drizzle/`. O histórico fica no Git, e a linha de base `0_init` passa a ser o ponto de partida.
-- [ ] Remover `drizzle.__drizzle_migrations` de cada banco. É uma ação destrutiva: **só com autorização explícita**, executada pelo usuário e documentada no README. **Pendente (ação do usuário).**
-- [ ] _Squash_ da linha de base, para dispensar o PostgreSQL 18. Depois de `1_prisma_native` aplicada em todos os ambientes: **Pendente:** só depois que `1_prisma_native` estiver aplicada em todos os ambientes.
+- [x] Remover `drizzle.__drizzle_migrations` de cada banco. É uma ação destrutiva: **só com autorização explícita**, executada pelo usuário e documentada no README. **Feito** em 12/12/2026 no banco de desenvolvimento, com autorização do usuário (schema `drizzle` inteiro).
+- [ ] _Squash_ da linha de base, para dispensar o PostgreSQL 18. Depois de `1_prisma_native` aplicada em todos os ambientes: **Não feito:** movido para `features-futuras.md`.
   - gerar a nova `0_init` com `prisma migrate diff --from-empty --to-schema prisma/schema --script`, mais as CHECK;
   - remover as migrações antigas;
   - rodar `prisma migrate resolve --applied 0_init` em cada ambiente (ação do usuário, documentada no README).
   - A nova linha de base não tem `uuidv7()`, colunas calculadas nem `unaccent`.
-- [ ] Testes de integração na imagem de PostgreSQL mais antiga que o projeto aceitar (a mínima da matriz de bancos do Prisma 7, definida nesta etapa) e no 18. Fixar essa versão como requisito. **Pendente:** depende do _squash_; até lá a linha de base exige o PostgreSQL 18.
+- [ ] Testes de integração na imagem de PostgreSQL mais antiga que o projeto aceitar (a mínima da matriz de bancos do Prisma 7, definida nesta etapa) e no 18. Fixar essa versão como requisito. **Não feito:** depende do _squash_; movido para `features-futuras.md`.
 - [x] `grep -rnE '\$queryRaw|\$executeRaw|Prisma\.sql|queryRawUnsafe|drizzle' src test` sem resultados. O `grep -rn 'uuidv7()' prisma` ainda encontra a linha de base `0_init` e a remoção dos defaults em `1_prisma_native`; zera no _squash_.
 
 ### Etapa 7 — Documentação
@@ -233,7 +233,7 @@ Criar com `prisma migrate dev --create-only`, revisar o SQL e só então aplicar
 - [x] `backend-nestjs/README.md`: requisito do PostgreSQL (sem "UUIDv7 nativo"), comandos do banco, linha de base e _squash_ (`migrate resolve`), referências do Prisma e do adaptador Better Auth. O `docker-compose.yml` pode continuar com `postgres:18-alpine`, que passa a ser só a versão recomendada.
 - [x] Plano 04: trocar as menções a `uuidv7()`, colunas calculadas e `drizzle/` pelo estado novo, se ele ainda não tiver sido concluído.
 - [ ] Plano 03 (CI): `prisma generate` (pelo `postinstall`) e `prisma migrate diff --from-migrations prisma/migrations --to-schema prisma/schema --exit-code` para detectar schema sem migração. **Registrado no plano 03**, que ainda não foi implementado.
-- [ ] Mover este plano para `temp-docs/history/` com `git mv`, com data e resultado no topo. **Pendente:** o plano fica aberto até as ações acima.
+- [x] Mover este plano para `temp-docs/history/` com `git mv`, com data e resultado no topo.
 
 ## Desvios da implementação
 
