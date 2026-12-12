@@ -65,7 +65,7 @@ describe('SuperuserOrganizationsService', () => {
     expect(repository.insertAudit).toHaveBeenCalledWith(
       expect.objectContaining({
         actor: 'root@example.com',
-        action: 'organization.create',
+        action: 'organizationCreate',
         organizationId: 'org-1',
       }),
     );

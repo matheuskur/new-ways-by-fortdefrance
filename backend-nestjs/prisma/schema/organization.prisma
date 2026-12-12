@@ -1,0 +1,61 @@
+// Empresas, vínculos e convites do plugin Organization do Better Auth.
+
+model Organization {
+  id        String   @id
+  name      String
+  /// Código da empresa, imutável depois da criação.
+  slug      String   @unique
+  logo      String?
+  metadata  String?
+  email     String?
+  address   String?
+  createdAt DateTime @map("created_at") @db.Timestamp(6)
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  createdBy String?  @map("created_by")
+  updatedBy String?  @map("updated_by")
+
+  members      Member[]
+  invitations  Invitation[]
+  images       Image[]
+  taxProviders TaxProvider[]
+  taxBrands    TaxBrand[]
+  customers    Customer[]
+
+  @@map("organization")
+}
+
+model Member {
+  id             String   @id
+  organizationId String   @map("organization_id")
+  userId         String   @map("user_id")
+  /// Papéis do Better Auth (`owner`, `admin`, `member`), separados por vírgula.
+  role           String   @default("member")
+  createdAt      DateTime @map("created_at") @db.Timestamp(6)
+  createdBy      String?  @map("created_by")
+  updatedBy      String?  @map("updated_by")
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId])
+  @@index([userId])
+  @@map("member")
+}
+
+model Invitation {
+  id             String   @id
+  organizationId String   @map("organization_id")
+  email          String
+  role           String?
+  status         String   @default("pending")
+  expiresAt      DateTime @map("expires_at") @db.Timestamp(6)
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamp(6)
+  inviterId      String   @map("inviter_id")
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  inviter      User         @relation(fields: [inviterId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId])
+  @@index([email])
+  @@map("invitation")
+}

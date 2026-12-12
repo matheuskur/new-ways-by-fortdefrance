@@ -13,7 +13,7 @@ import { AuthService } from '../../src/modules/auth/auth.service.js';
 import { runAsActor } from '../../src/shared/authorship/actor-context.js';
 import { createAuthOptions } from '../../src/modules/auth/auth.options.js';
 import type { AuthEmailSender } from '../../src/modules/auth/auth-emails.service.js';
-import { DatabaseService } from '../../src/shared/database/database.service.js';
+import { PrismaService } from '../../src/shared/database/prisma.service.js';
 import { OrganizationRepository } from '../../src/modules/organization/organization.repository.js';
 import { ImagesRepository } from '../../src/modules/images/images.repository.js';
 import { StorageService } from '../../src/shared/storage/storage.service.js';
@@ -41,7 +41,7 @@ describe('API HTTP (persistência em memória e S3 simulado)', () => {
   const records = new Map<string, Record<string, unknown>>();
   const repository = {
     create: vi.fn(async (userId: string) => {
-      // Simula o DEFAULT uuidv7() do PostgreSQL.
+      // Simula o UUIDv7 que o Prisma gera no create.
       const id = '019a1234-5678-7000-8000-123456789abc';
       const row = {
         id,
@@ -157,9 +157,11 @@ describe('API HTTP (persistência em memória e S3 simulado)', () => {
         findAll: vi.fn().mockResolvedValue([
           {
             id: '019a1234-5678-7000-8000-123456789abc',
-            providerId: '019a1234-5678-7000-8000-123456789def',
-            providerName: 'InfinitePay',
-            providerLogo: null,
+            provider: {
+              id: '019a1234-5678-7000-8000-123456789def',
+              name: 'InfinitePay',
+              logo: null,
+            },
             name: 'Visa / Mastercard',
             channel: 'Presencial',
             logo: null,
@@ -167,7 +169,7 @@ describe('API HTTP (persistência em memória e S3 simulado)', () => {
           },
         ]),
       })
-      .overrideProvider(DatabaseService)
+      .overrideProvider(PrismaService)
       .useValue({})
       .overrideProvider(AuthService)
       .useValue({

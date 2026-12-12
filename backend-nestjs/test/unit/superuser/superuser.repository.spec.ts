@@ -1,280 +1,262 @@
-import { drizzle } from 'drizzle-orm/node-postgres';
-import type { Pool } from 'pg';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { DatabaseService } from '../../../src/shared/database/database.service.js';
-import * as schema from '../../../src/shared/database/schemas/index.js';
+import { beforeEach, describe, expect, it } from 'vitest';
 import { SuperuserRepository } from '../../../src/modules/superuser/superuser.repository.js';
+import { prismaError } from '../../prisma-error.js';
+import { createPrismaMock } from '../prisma-mock.js';
+
+const audit = { actor: 'root@example.com', action: 'memberRole' as const, organizationId: 'org' };
+const serializable = expect.objectContaining({ isolationLevel: 'Serializable' });
+
+/** Vínculo como o repositório o lê: com a situação da conta. */
+function membership(id: string, role: string, deleted = false) {
+  return { id, userId: `user-${id}`, role, user: { deletedAt: deleted ? new Date() : null } };
+}
 
 describe('SuperuserRepository', () => {
-  const query =
-    vi.fn<
-      (statement: { text: string } | string, values?: unknown[]) => Promise<{ rows: unknown[] }>
-    >();
-  const textOf = (statement: { text: string } | string | undefined) =>
-    typeof statement === 'string' ? statement : (statement?.text ?? '');
-  const db = drizzle({ client: { query } as unknown as Pool, schema });
-  const repository = new SuperuserRepository({ db } as DatabaseService);
-  const statements = () => query.mock.calls.map(([statement]) => textOf(statement));
-  const respond = (handlers: [match: string, rows: unknown[]][]) =>
-    query.mockImplementation(async (statement) => {
-      const handler = handlers.find(([match]) => textOf(statement).includes(match));
-      return { rows: handler?.[1] ?? [] };
-    });
-  const audit = {
-    actor: 'root@example.com',
-    action: 'member.role' as const,
-    organizationId: 'org',
-  };
+  let mock: ReturnType<typeof createPrismaMock>;
+  let repository: SuperuserRepository;
+  const auditActions = () =>
+    mock.prisma.superuserAuditLog.create.mock.calls.map(([args]) => args.data.action);
 
-  beforeEach(() => query.mockReset());
+  beforeEach(() => {
+    mock = createPrismaMock();
+    repository = new SuperuserRepository(mock.service);
+  });
 
   describe('edição de empresa', () => {
-    it('grava o superusuário como autor da alteração e audita na mesma transação', async () => {
-      respond([['update "organization"', [['org', 'Nova', 'nova', null, null, new Date()]]]]);
+    it('grava o superusuário como autor e audita na mesma transação', async () => {
+      mock.prisma.organization.update.mockResolvedValue({ id: 'org', name: 'Nova' });
+
       await repository.updateOrganization('org', { name: 'Nova' }, 'su-1', {
         ...audit,
-        action: 'organization.update',
+        action: 'organizationUpdate',
       });
-      const update = query.mock.calls.find(([statement]) =>
-        textOf(statement).startsWith('update "organization"'),
+
+      expect(mock.prisma.organization.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id: 'org' },
+          data: { name: 'Nova', updatedBy: 'su-1' },
+        }),
       );
-      expect(textOf(update?.[0])).toContain('"updated_by" =');
-      expect(textOf(update?.[0])).toContain('"updated_at" =');
-      expect(update?.[1]).toContain('su-1');
-      expect(statements().at(-1)).toBe('commit');
+      expect(auditActions()).toEqual(['organizationUpdate']);
+      expect(mock.prisma.$transaction).toHaveBeenCalledTimes(1);
+    });
+
+    it('não audita empresa inexistente', async () => {
+      mock.prisma.organization.update.mockRejectedValue(prismaError('P2025'));
+      await expect(
+        repository.updateOrganization('org', { name: 'Nova' }, 'su-1', audit),
+      ).resolves.toBeNull();
+      expect(auditActions()).toEqual([]);
     });
   });
 
   describe('cargos e remoção de membros', () => {
-    it('bloqueia os vínculos da empresa e recusa rebaixar o último proprietário', async () => {
-      respond([
-        [
-          'from "member"',
-          [
-            ['m-1', 'ana', 'owner', true],
-            ['m-2', 'bia', 'member', true],
-          ],
-        ],
+    it('recusa rebaixar o último proprietário, numa transação serializável', async () => {
+      mock.prisma.member.findMany.mockResolvedValue([
+        membership('m1', 'owner'),
+        membership('m2', 'member'),
       ]);
+
       await expect(
-        repository.changeMemberRole('org', 'm-1', 'admin', 'su-1', audit),
-      ).resolves.toEqual({
-        status: 'last-owner',
-      });
-      const lock = statements().find((sql) => sql.includes('from "member"'));
-      expect(lock).toMatch(/for update of "member"$/);
-      expect(statements().some((sql) => sql.startsWith('update "member"'))).toBe(false);
-      expect(statements().some((sql) => sql.startsWith('insert into "superuser_audit_log"'))).toBe(
-        false,
+        repository.changeMemberRole('org', 'm1', 'admin', 'su-1', audit),
+      ).resolves.toEqual({ status: 'last-owner' });
+      expect(mock.prisma.$transaction).toHaveBeenCalledWith(expect.any(Function), serializable);
+      expect(mock.prisma.member.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({ where: { organizationId: 'org' } }),
       );
+      expect(mock.prisma.member.update).not.toHaveBeenCalled();
     });
 
     it('não conta proprietário de conta excluída como outro proprietário', async () => {
-      respond([
-        [
-          'from "member"',
-          [
-            ['m-1', 'ana', 'owner', true],
-            ['m-2', 'bia', 'owner', false],
-          ],
-        ],
+      mock.prisma.member.findMany.mockResolvedValue([
+        membership('m1', 'owner'),
+        membership('m2', 'owner', true),
       ]);
-      await expect(
-        repository.changeMemberRole('org', 'm-1', 'admin', 'su-1', audit),
-      ).resolves.toEqual({ status: 'last-owner' });
-      await expect(repository.removeMember('org', 'm-1', audit)).resolves.toEqual({
+      await expect(repository.removeMember('org', 'm1', audit)).resolves.toEqual({
         status: 'last-owner',
+      });
+      expect(mock.prisma.member.delete).not.toHaveBeenCalled();
+    });
+
+    it('rebaixa um proprietário quando há outro e audita o cargo anterior', async () => {
+      mock.prisma.member.findMany.mockResolvedValue([
+        membership('m1', 'owner'),
+        membership('m2', 'owner'),
+      ]);
+
+      const result = await repository.changeMemberRole('org', 'm1', 'admin', 'su-1', audit);
+
+      expect(result).toMatchObject({ status: 'ok', previousRole: 'owner' });
+      expect(mock.prisma.member.update).toHaveBeenCalledWith({
+        where: { id: 'm1', organizationId: 'org' },
+        data: { role: 'admin', updatedBy: 'su-1' },
+      });
+      expect(mock.prisma.superuserAuditLog.create.mock.calls[0]![0].data).toMatchObject({
+        action: 'memberRole',
+        targetUserId: 'user-m1',
+        details: { previousRole: 'owner', role: 'admin' },
       });
     });
 
-    it('rebaixa um proprietário quando há outro e audita na mesma transação', async () => {
-      respond([
-        [
-          'from "member"',
-          [
-            ['m-1', 'ana', 'owner', true],
-            ['m-2', 'bia', 'admin,owner', true],
-          ],
-        ],
+    it('remove membros comuns e restringe a exclusão à empresa', async () => {
+      mock.prisma.member.findMany.mockResolvedValue([
+        membership('m1', 'owner'),
+        membership('m2', 'member'),
       ]);
-      await expect(
-        repository.changeMemberRole('org', 'm-1', 'admin', 'su-1', audit),
-      ).resolves.toEqual({
-        status: 'ok',
-        member: { id: 'm-1', userId: 'ana', role: 'owner', active: true },
-        previousRole: 'owner',
-      });
-      const sql = statements();
-      const update = query.mock.calls.find(([statement]) =>
-        textOf(statement).startsWith('update "member"'),
-      );
-      expect(textOf(update?.[0])).toContain('"updated_by" =');
-      expect(update?.[1]).toContain('su-1');
-      expect(sql[0]).toBe('begin');
-      expect(sql.findIndex((text) => text.startsWith('update "member"'))).toBeLessThan(
-        sql.findIndex((text) => text.startsWith('insert into "superuser_audit_log"')),
-      );
-      expect(sql.at(-1)).toBe('commit');
-    });
-
-    it('recusa remover o último proprietário e remove os demais membros', async () => {
-      respond([
-        [
-          'from "member"',
-          [
-            ['m-1', 'ana', 'owner', true],
-            ['m-2', 'bia', 'member', true],
-          ],
-        ],
-      ]);
-      await expect(repository.removeMember('org', 'm-1', audit)).resolves.toEqual({
-        status: 'last-owner',
-      });
-      query.mockClear();
-      await expect(repository.removeMember('org', 'm-2', audit)).resolves.toMatchObject({
+      await expect(repository.removeMember('org', 'm2', audit)).resolves.toMatchObject({
         status: 'ok',
       });
-      expect(statements().some((sql) => sql.startsWith('delete from "member"'))).toBe(true);
+      expect(mock.prisma.member.delete).toHaveBeenCalledWith({
+        where: { id: 'm2', organizationId: 'org' },
+      });
     });
 
     it('informa membro inexistente sem alterar nada', async () => {
-      respond([['from "member"', []]]);
-      await expect(repository.removeMember('org', 'm-9', audit)).resolves.toEqual({
+      mock.prisma.member.findMany.mockResolvedValue([membership('m1', 'owner')]);
+      await expect(repository.removeMember('org', 'x', audit)).resolves.toEqual({
         status: 'not-found',
       });
-      expect(statements().some((sql) => sql.startsWith('delete'))).toBe(false);
+      expect(mock.prisma.member.delete).not.toHaveBeenCalled();
+      expect(auditActions()).toEqual([]);
     });
   });
 
   describe('papel de superusuário', () => {
-    const revoke = { actor: 'cli', action: 'superuser.revoke' as const };
+    const grant = { actor: 'cli', action: 'superuserRevoke' as const };
 
-    it('serializa as alterações e recusa revogar o último superusuário', async () => {
-      respond([
-        ['pg_advisory_xact_lock', [[null]]],
-        ['select "role" from "user"', [['superuser']]],
-        ['count(', [[0]]],
-      ]);
-      await expect(repository.setRole('bia', 'user', revoke)).resolves.toBe('last-superuser');
-      expect(statements()[1]).toContain('pg_advisory_xact_lock');
-      expect(statements().some((sql) => sql.startsWith('update "user"'))).toBe(false);
+    it('recusa revogar o último superusuário ativo, numa transação serializável', async () => {
+      mock.prisma.user.findUnique.mockResolvedValue({ role: 'superuser' });
+      mock.prisma.user.count.mockResolvedValue(0);
+
+      await expect(repository.setRole('u1', 'user', grant)).resolves.toBe('last-superuser');
+      expect(mock.prisma.$transaction).toHaveBeenCalledWith(expect.any(Function), serializable);
+      expect(mock.prisma.user.count).toHaveBeenCalledWith({
+        where: { role: 'superuser', id: { not: 'u1' }, deletedAt: null },
+      });
+      expect(mock.prisma.user.update).not.toHaveBeenCalled();
     });
 
     it('revoga quando há outro superusuário e registra a auditoria', async () => {
-      respond([
-        ['select "role" from "user"', [['superuser']]],
-        ['count(', [[1]]],
-      ]);
-      await expect(repository.setRole('bia', 'user', revoke)).resolves.toBe('ok');
-      const insert = query.mock.calls.find(([statement]) =>
-        textOf(statement).startsWith('insert into "superuser_audit_log"'),
-      );
-      expect(insert?.[1]).toEqual(expect.arrayContaining(['cli', 'superuser.revoke', 'bia']));
+      mock.prisma.user.findUnique.mockResolvedValue({ role: 'superuser' });
+      mock.prisma.user.count.mockResolvedValue(1);
+      await expect(repository.setRole('u1', 'user', grant)).resolves.toBe('ok');
+      expect(mock.prisma.user.update).toHaveBeenCalledWith({
+        where: { id: 'u1' },
+        data: { role: 'user' },
+      });
+      expect(auditActions()).toEqual(['superuserRevoke']);
     });
 
     it('não altera nem audita quando o papel já é o pedido', async () => {
-      respond([['select "role" from "user"', [['superuser']]]]);
-      await expect(
-        repository.setRole('bia', 'superuser', { actor: 'seed', action: 'superuser.grant' }),
-      ).resolves.toBe('unchanged');
-      expect(statements().some((sql) => sql.startsWith('insert'))).toBe(false);
+      mock.prisma.user.findUnique.mockResolvedValue({ role: 'user' });
+      await expect(repository.setRole('u1', 'user', grant)).resolves.toBe('unchanged');
+      expect(mock.prisma.user.update).not.toHaveBeenCalled();
+      expect(auditActions()).toEqual([]);
     });
   });
 
   describe('exclusão lógica', () => {
     const actor = { actor: 'root@example.com' };
-    const targetLookup = 'select "role", "deleted_at" from "user"';
-    const ownedLookup = 'select "organization_id", "role" from "member"';
-    const othersLookup = 'select "organization_id", "user_id", "role" from "member"';
+    /** Vínculo da conta com a empresa e os outros proprietários ativos dela. */
+    const ownership = (name: string, otherRoles: string[]) => ({
+      role: 'owner',
+      organization: { name, members: otherRoles.map((role) => ({ role })) },
+    });
 
     it('recusa a única proprietária ativa de uma empresa, sem alterar nada', async () => {
-      respond([
-        [targetLookup, [['user', null]]],
-        [ownedLookup, [['org-a', 'owner']]],
-        // Outra proprietária existe, mas a conta dela está excluída.
-        [othersLookup, [['org-a', 'bia', 'owner']]],
-        ['select "id" from "user"', []],
-        ['from "organization"', [['Filial']]],
+      mock.prisma.user.findUnique.mockResolvedValue({ role: 'user', deletedAt: null });
+      mock.prisma.member.findMany.mockResolvedValue([
+        ownership('Matriz', ['member']),
+        ownership('Filial', ['owner']),
       ]);
-      await expect(repository.softDeleteUser('ana', 'su-1', actor)).resolves.toEqual({
+
+      await expect(repository.softDeleteUser('u1', 'su-1', actor)).resolves.toEqual({
         status: 'sole-owner',
-        organizations: ['Filial'],
+        organizations: ['Matriz'],
       });
-      const sql = statements();
-      expect(sql.find((text) => text.includes(othersLookup))).toMatch(/for update$/);
-      expect(sql.some((text) => text.startsWith('update "user"'))).toBe(false);
-      expect(sql.some((text) => text.startsWith('insert'))).toBe(false);
+      // Só outros proprietários com conta ativa contam.
+      expect(
+        mock.prisma.member.findMany.mock.calls[0]![0].select.organization.select.members.where,
+      ).toEqual({
+        userId: { not: 'u1' },
+        user: { deletedAt: null },
+      });
+      expect(mock.prisma.user.update).not.toHaveBeenCalled();
     });
 
     it('recusa excluir o último superusuário ativo', async () => {
-      respond([
-        [targetLookup, [['superuser', null]]],
-        ['select count(*) from "user"', [[0]]],
-      ]);
-      await expect(repository.softDeleteUser('ana', 'su-1', actor)).resolves.toEqual({
+      mock.prisma.user.findUnique.mockResolvedValue({ role: 'superuser', deletedAt: null });
+      mock.prisma.member.findMany.mockResolvedValue([]);
+      mock.prisma.user.count.mockResolvedValue(0);
+      await expect(repository.softDeleteUser('u1', 'su-1', actor)).resolves.toEqual({
         status: 'last-superuser',
       });
-      expect(statements().some((text) => text.startsWith('update "user"'))).toBe(false);
+      expect(mock.prisma.user.update).not.toHaveBeenCalled();
     });
 
-    it('marca a exclusão, revoga o papel e audita na mesma transação, sob o lock', async () => {
-      respond([
-        [targetLookup, [['superuser', null]]],
-        ['select count(*) from "user"', [[1]]],
-      ]);
-      await expect(repository.softDeleteUser('ana', 'su-1', actor)).resolves.toEqual({
+    it('marca a exclusão, revoga o papel e audita na mesma transação serializável', async () => {
+      mock.prisma.user.findUnique.mockResolvedValue({ role: 'superuser', deletedAt: null });
+      mock.prisma.member.findMany.mockResolvedValue([]);
+      mock.prisma.user.count.mockResolvedValue(1);
+
+      await expect(repository.softDeleteUser('u1', 'su-1', actor)).resolves.toEqual({
         status: 'ok',
         wasSuperuser: true,
       });
-      const sql = statements();
-      expect(sql[0]).toBe('begin');
-      expect(sql[1]).toContain('pg_advisory_xact_lock');
-      const update = query.mock.calls.find(([statement]) =>
-        textOf(statement).startsWith('update "user"'),
-      );
-      for (const column of ['"deleted_at" =', '"deleted_by" =', '"role" ='])
-        expect(textOf(update?.[0])).toContain(column);
-      expect(update?.[1]).toEqual(expect.arrayContaining(['su-1', 'user', 'ana']));
-      const audits = query.mock.calls
-        .filter(([statement]) => textOf(statement).startsWith('insert into "superuser_audit_log"'))
-        .map(([, values]) => values);
-      expect(audits).toHaveLength(2);
-      expect(audits[0]).toContain('superuser.revoke');
-      expect(audits[1]).toContain('user.delete');
-      expect(sql.at(-1)).toBe('commit');
+      expect(mock.prisma.$transaction).toHaveBeenCalledWith(expect.any(Function), serializable);
+      expect(mock.prisma.user.update).toHaveBeenCalledWith({
+        where: { id: 'u1' },
+        data: { deletedAt: expect.any(Date), deletedBy: 'su-1', role: 'user' },
+      });
+      expect(auditActions()).toEqual(['superuserRevoke', 'userDelete']);
     });
 
     it('não exclui duas vezes e só restaura contas excluídas', async () => {
-      respond([[targetLookup, [['user', new Date()]]]]);
-      await expect(repository.softDeleteUser('ana', 'su-1', actor)).resolves.toEqual({
+      mock.prisma.user.findUnique.mockResolvedValue({ role: 'user', deletedAt: new Date() });
+      await expect(repository.softDeleteUser('u1', 'su-1', actor)).resolves.toEqual({
         status: 'already-deleted',
       });
-      query.mockReset();
-      respond([['select "deleted_at" from "user"', [[null]]]]);
-      await expect(repository.restoreUser('ana', actor)).resolves.toBe('not-deleted');
-      expect(statements().some((text) => text.startsWith('update "user"'))).toBe(false);
+      mock.prisma.user.findUnique.mockResolvedValue({ deletedAt: null });
+      await expect(repository.restoreUser('u1', actor)).resolves.toBe('not-deleted');
+      expect(mock.prisma.user.update).not.toHaveBeenCalled();
     });
 
     it('restaura limpando a marca, sem tocar no papel, e audita', async () => {
-      respond([['select "deleted_at" from "user"', [[new Date()]]]]);
-      await expect(repository.restoreUser('ana', actor)).resolves.toBe('ok');
-      const update = statements().find((text) => text.startsWith('update "user"'));
-      expect(update).toContain('"deleted_at" =');
-      expect(update).not.toContain('"role"');
-      expect(
-        query.mock.calls.some(
-          ([statement, values]) =>
-            textOf(statement).startsWith('insert into "superuser_audit_log"') &&
-            values?.includes('user.restore'),
-        ),
-      ).toBe(true);
+      mock.prisma.user.findUnique.mockResolvedValue({ deletedAt: new Date() });
+      await expect(repository.restoreUser('u1', actor)).resolves.toBe('ok');
+      expect(mock.prisma.user.update).toHaveBeenCalledWith({
+        where: { id: 'u1' },
+        data: { deletedAt: null, deletedBy: null },
+      });
+      expect(auditActions()).toEqual(['userRestore']);
     });
   });
 
   it('busca usuários e empresas por trecho literal, escapando curingas', async () => {
-    respond([]);
-    await repository.listUsers('50%_a', 'all', 0, 20);
-    const lookup = query.mock.calls.find(([statement]) => textOf(statement).includes('ilike'));
-    expect(lookup?.[1]).toEqual(expect.arrayContaining(['%50\\%\\_a%']));
+    mock.prisma.organization.findMany.mockResolvedValue([]);
+    mock.prisma.user.findMany.mockResolvedValue([]);
+    mock.prisma.user.count.mockResolvedValue(0);
+
+    await repository.listOrganizations('50%_off');
+    await repository.listUsers('50%_off', 'active', 0, 20);
+
+    const literal = { contains: '50\\%\\_off', mode: 'insensitive' };
+    expect(mock.prisma.organization.findMany.mock.calls[0]![0].where).toEqual({
+      OR: [{ name: literal }, { slug: literal }],
+    });
+    expect(mock.prisma.user.findMany.mock.calls[0]![0].where).toEqual({
+      OR: [{ name: literal }, { email: literal }],
+      deletedAt: null,
+    });
+  });
+
+  it('expõe dos usuários só os campos permitidos, nunca sessões, contas ou senha', async () => {
+    mock.prisma.user.findMany.mockResolvedValue([]);
+    mock.prisma.user.count.mockResolvedValue(0);
+    await repository.listUsers(undefined, 'all', 0, 20);
+    const { select } = mock.prisma.user.findMany.mock.calls[0]![0];
+    expect(Object.keys(select).sort()).toEqual(
+      ['createdAt', 'deletedAt', 'email', 'emailVerified', 'id', 'members', 'name', 'role'].sort(),
+    );
   });
 });

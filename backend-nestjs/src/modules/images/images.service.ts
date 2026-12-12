@@ -3,10 +3,10 @@ import { OrganizationAccessService } from '../organization/organization-access.s
 import { Inject, BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { Environment } from '../../shared/config/env.js';
-import type { Image } from '../../shared/database/schemas/index.js';
 import { inspectUploadedObject } from '../../shared/storage/inspect-uploaded-object.js';
 import { StorageService } from '../../shared/storage/storage.service.js';
 import { ImagesRepository } from './images.repository.js';
+import type { StoredImage } from './images.repository.js';
 import type { UploadImageDto } from './dto/images.dto.js';
 
 @Injectable()
@@ -80,7 +80,7 @@ export class ImagesService {
     return image;
   }
 
-  private toResponse(image: Image) {
+  private toResponse(image: StoredImage) {
     return {
       id: image.id,
       key: image.key,

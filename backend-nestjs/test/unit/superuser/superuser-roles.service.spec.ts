@@ -40,7 +40,7 @@ describe('SuperuserRolesService', () => {
     expect(repository.findUserByEmail).toHaveBeenCalledWith('ana@example.com');
     expect(repository.setRole).toHaveBeenCalledWith('ana', 'superuser', {
       actor: 'bia@example.com',
-      action: 'superuser.grant',
+      action: 'superuserGrant',
     });
     expect(emails.superuserChanged).toHaveBeenCalledWith(
       [{ name: 'Bia', email: bia.email }],
@@ -64,7 +64,7 @@ describe('SuperuserRolesService', () => {
     await expect(service.grant(ana.email, { kind: 'seed' })).resolves.toBe('granted');
     expect(repository.setRole).toHaveBeenCalledWith('ana', 'superuser', {
       actor: 'seed',
-      action: 'superuser.grant',
+      action: 'superuserGrant',
     });
   });
 

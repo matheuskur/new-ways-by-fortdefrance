@@ -1,10 +1,10 @@
 import 'dotenv/config';
 import { ConfigService } from '@nestjs/config';
-import { drizzle } from 'drizzle-orm/node-postgres';
+import { PrismaPg } from '@prisma/adapter-pg';
+import { PrismaClient } from './src/generated/prisma/client.js';
 import { createAuth } from './src/modules/auth/auth.factory.js';
 import { validateEnv } from './src/shared/config/env.js';
 import type { Environment } from './src/shared/config/env.js';
-import * as schema from './src/shared/database/schemas/index.js';
 
 const env = validateEnv(process.env);
 // A CLI só gera e confere o schema; nenhum e-mail é enviado.
@@ -14,9 +14,9 @@ const noEmails = {
   sendInvitation: async () => {},
   sendMemberRoleChanged: async () => {},
 };
-// Pool lazy: gerar/verificar o schema não consulta nem aplica migrações no banco.
+// O cliente conecta só na primeira consulta: gerar e conferir o schema não usa o banco.
 export const auth = createAuth(
   new ConfigService<Environment, true>(env),
-  drizzle({ connection: env.DATABASE_URL, schema }),
+  new PrismaClient({ adapter: new PrismaPg({ connectionString: env.DATABASE_URL }) }),
   noEmails,
 );

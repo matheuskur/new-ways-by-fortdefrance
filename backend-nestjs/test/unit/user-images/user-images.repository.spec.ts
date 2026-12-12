@@ -1,84 +1,98 @@
-import { drizzle } from 'drizzle-orm/node-postgres';
-import type { Pool } from 'pg';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { UserImagesRepository } from '../../../src/modules/user-images/user-images.repository.js';
-import type { DatabaseService } from '../../../src/shared/database/database.service.js';
-import * as schema from '../../../src/shared/database/schemas/index.js';
+import { prismaError } from '../../prisma-error.js';
+import { createPrismaMock } from '../prisma-mock.js';
 
 const id = '019a1234-5678-7000-8000-123456789abc';
-const createdAt = new Date(Date.now() - 48 * 3600_000);
-const row = [
+const image = {
   id,
-  'user-test',
-  null,
-  `user-image/user-test/${id}`,
-  'image/png',
-  100,
-  'ready',
-  createdAt,
-];
+  userId: 'user-test',
+  importedKey: null,
+  contentType: 'image/png',
+  size: 100,
+  status: 'ready',
+  createdAt: new Date(Date.now() - 48 * 3600_000),
+};
+const key = `user-image/user-test/${id}`;
 
 describe('UserImagesRepository: exclusão segura', () => {
-  const query = vi.fn().mockResolvedValue({ rows: [] });
-  const db = drizzle({ client: { query } as unknown as Pool, schema });
-  const repository = new UserImagesRepository({ db } as DatabaseService);
+  let mock: ReturnType<typeof createPrismaMock>;
+  let repository: UserImagesRepository;
   const remove = vi.fn();
-  const rows = (...results: unknown[][][]) => {
-    for (const result of results) query.mockResolvedValueOnce({ rows: result });
-  };
+
   beforeEach(() => {
-    query.mockReset().mockResolvedValue({ rows: [] });
+    mock = createPrismaMock();
+    repository = new UserImagesRepository(mock.service);
     remove.mockReset().mockResolvedValue(undefined);
+    // O bloqueio é um UPDATE sem alteração que devolve a foto.
+    mock.prisma.userImage.update.mockResolvedValue(image);
+  });
+
+  it('bloqueia a foto do usuário antes de verificar as referências', async () => {
+    await repository.deleteUnreferenced('user-test', id, remove);
+    expect(mock.prisma.userImage.update).toHaveBeenCalledWith({
+      where: { id, userId: 'user-test' },
+      data: { userId: 'user-test' },
+    });
   });
 
   it('preserva qualquer imagem ainda referenciada por um usuário', async () => {
-    rows([], [row], [['user-id']], []);
+    mock.prisma.user.findFirst.mockResolvedValue({ id: 'other-user' });
     await expect(repository.deleteUnreferenced('user-test', id, remove)).resolves.toBe(false);
     expect(remove).not.toHaveBeenCalled();
-    expect(query.mock.calls.some(([sql]) => sql.text.startsWith('delete'))).toBe(false);
+    expect(mock.prisma.userImage.delete).not.toHaveBeenCalled();
+    const [{ where }] = mock.prisma.user.findFirst.mock.calls[0]!;
+    expect(where.OR).toEqual(
+      expect.arrayContaining([{ image: key }, { image: { endsWith: `/user-images/${id}` } }]),
+    );
   });
 
-  it('só remove o registro depois de excluir o objeto e filtra usuário e referência', async () => {
-    rows([], [row], [], [], []);
+  it('remove o objeto e depois o registro quando nada o usa', async () => {
     await expect(repository.deleteUnreferenced('user-test', id, remove)).resolves.toBe(true);
-    expect(remove).toHaveBeenCalledWith(`user-image/user-test/${id}`);
-    const [locked, values] = query.mock.calls[1]!;
-    expect(locked.text).toContain('for update');
-    expect(values).toEqual(expect.arrayContaining(['user-test', id]));
-    const [reference, referenceValues] = query.mock.calls[2]!;
-    expect(reference.text).toContain('"user"."image" like');
-    expect(referenceValues).toContain(`%/user-images/${id}`);
-    const [deletion, deletionValues] = query.mock.calls[4]!;
-    expect(deletion.text).toContain('delete from "user_images"');
-    expect(deletionValues).toEqual(expect.arrayContaining(['user-test', id]));
+    expect(remove).toHaveBeenCalledWith(key);
+    expect(mock.prisma.userImage.delete).toHaveBeenCalledWith({ where: { id } });
+    expect(remove.mock.invocationCallOrder[0]).toBeLessThan(
+      mock.prisma.userImage.delete.mock.invocationCallOrder[0]!,
+    );
+  });
+
+  it('mantém o objeto no S3 quando outra foto aponta para ele', async () => {
+    mock.prisma.userImage.findFirst.mockResolvedValue({ id: 'other-image' });
+    await expect(repository.deleteUnreferenced('user-test', id, remove)).resolves.toBe(true);
+    expect(remove).not.toHaveBeenCalled();
+    expect(mock.prisma.userImage.delete).toHaveBeenCalled();
   });
 
   it('mantém o registro para uma nova tentativa se a exclusão no S3 falhar', async () => {
-    rows([], [row], []);
     remove.mockRejectedValueOnce(new Error('Falha simulada'));
     await expect(repository.deleteUnreferenced('user-test', id, remove)).rejects.toThrow();
-    expect(query.mock.calls.some(([sql]) => sql.text.startsWith('delete'))).toBe(false);
-    expect(query.mock.calls.at(-1)?.[0].text).toBe('rollback');
+    expect(mock.prisma.userImage.delete).not.toHaveBeenCalled();
   });
 
   it('não apaga uploads recentes na varredura de órfãos', async () => {
-    rows([], [[...row.slice(0, -1), new Date()]], []);
+    mock.prisma.userImage.update.mockResolvedValue({ ...image, createdAt: new Date() });
     await expect(
       repository.deleteUnreferenced('user-test', id, remove, new Date(Date.now() - 24 * 3600_000)),
     ).resolves.toBe(false);
     expect(remove).not.toHaveBeenCalled();
   });
-  it.each(['findById', 'withImage', 'findCleanupCandidates'] as const)(
-    '%s limita a consulta ao usuário autenticado',
-    async (method) => {
-      if (method === 'findById') await repository.findById('user-test', id);
-      else if (method === 'withImage')
-        await repository.withImage('user-test', id, async () => undefined);
-      else await repository.findCleanupCandidates('user-test', new Date());
-      const call = query.mock.calls.find(([statement]) => statement.text.startsWith('select'))!;
-      expect(call[1]).toEqual(expect.arrayContaining(['user-test']));
-      expect(call[0].text).toContain('"user_images"."user_id"');
-      expect(call[0].text).not.toContain('organization_id');
-    },
-  );
+
+  it('trata foto de outro usuário como inexistente', async () => {
+    mock.prisma.userImage.update.mockRejectedValue(prismaError('P2025'));
+    await expect(repository.deleteUnreferenced('user-test', id, remove)).resolves.toBe(false);
+    const action = vi.fn(async () => 'ok');
+    await repository.withImage('user-test', id, action);
+    expect(action).toHaveBeenCalledWith(null);
+  });
+
+  it('limita leituras e a varredura ao usuário autenticado', async () => {
+    mock.prisma.userImage.findMany.mockResolvedValue([]);
+    await repository.findById('user-test', id);
+    await repository.findCleanupCandidates('user-test', new Date());
+    expect(mock.prisma.userImage.findFirst.mock.calls[0]![0].where).toEqual({
+      id,
+      userId: 'user-test',
+    });
+    expect(mock.prisma.userImage.findMany.mock.calls[0]![0].where.userId).toBe('user-test');
+  });
 });

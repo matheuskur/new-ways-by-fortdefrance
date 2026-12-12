@@ -1,0 +1,34 @@
+// Auditoria da área do superusuário.
+
+/// Ações auditadas. O banco guarda o valor do @map (`member.role`...).
+enum SuperuserAuditAction {
+  organizationCreate @map("organization.create")
+  organizationUpdate @map("organization.update")
+  memberAdd          @map("member.add")
+  memberRole         @map("member.role")
+  memberRemove       @map("member.remove")
+  superuserGrant     @map("superuser.grant")
+  superuserRevoke    @map("superuser.revoke")
+  userDelete         @map("user.delete")
+  userRestore        @map("user.restore")
+
+  @@map("superuser_audit_action")
+}
+
+/// Histórico das operações do superusuário. Sem chaves estrangeiras: o registro
+/// sobrevive à exclusão da empresa ou do usuário. `actor` é o e-mail do
+/// superusuário, `cli` ou `seed`; `details` nunca guarda dados sensíveis.
+model SuperuserAuditLog {
+  id             String               @id @default(uuid(7)) @db.Uuid
+  actor          String
+  action         SuperuserAuditAction
+  organizationId String?              @map("organization_id")
+  targetUserId   String?              @map("target_user_id")
+  /// Pares texto → texto (ou nulo).
+  details        Json                 @default("{}")
+  createdAt      DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([targetUserId, action, createdAt])
+  @@index([organizationId, createdAt])
+  @@map("superuser_audit_log")
+}

@@ -4,13 +4,13 @@ import { fromNodeHeaders } from 'better-auth/node';
 import type { IncomingHttpHeaders } from 'node:http';
 import { z } from 'zod';
 import type { Environment } from '../../shared/config/env.js';
-import type { UserImage } from '../../shared/database/schemas/index.js';
 import { StorageService } from '../../shared/storage/storage.service.js';
 import { AuthService } from '../auth/auth.service.js';
 import type { AuthSession } from '../auth/auth.factory.js';
 import { inspectUploadedObject } from '../../shared/storage/inspect-uploaded-object.js';
 import { imageResponseSchema } from './dto/user-images.dto.js';
 import { UserImagesRepository } from './user-images.repository.js';
+import type { StoredUserImage } from './user-images.repository.js';
 
 export const USER_IMAGE_URL_TTL_SECONDS = 12 * 60 * 60;
 const UPLOAD_MAX_AGE_MS = 60 * 60 * 1000;
@@ -97,7 +97,7 @@ export class UserImagesService {
     return result;
   }
 
-  private requireReadyImage(image: UserImage | undefined): asserts image is UserImage {
+  private requireReadyImage(image: StoredUserImage | null): asserts image is StoredUserImage {
     if (!image) throw new NotFoundException('Foto de usuário não encontrada.');
     if (image.status !== 'ready')
       throw new BadRequestException('O upload da foto ainda não foi confirmado.');

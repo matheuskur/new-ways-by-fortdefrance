@@ -1,13 +1,12 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { AuthSession } from '../auth/auth.factory.js';
 import { OrganizationAccessService } from '../organization/organization-access.service.js';
+import { isUniqueViolation } from '../../shared/database/prisma-errors.js';
 import { CustomersRepository } from './customers.repository.js';
 import { customerErrors } from './customers-errors.js';
 import { authorIds, toCustomerResponse } from './customers.mapper.js';
 import { CUSTOMERS_PAGE_SIZE, customerListResponseSchema } from './dto/customers.dto.js';
 import type { CustomerInput, CustomerListQuery } from './dto/customers.dto.js';
-
-const CPF_UNIQUE_INDEX = 'customers_organization_cpf_key';
 
 /**
  * Cadastro de clientes da empresa ativa. Qualquer membro busca, cadastra e edita;
@@ -78,7 +77,8 @@ export class CustomersService {
     try {
       return await operation();
     } catch (error) {
-      if (isCpfConflict(error)) {
+      // A única restrição única de `customers` é o CPF por empresa.
+      if (isUniqueViolation(error, 'Customer')) {
         throw customerErrors.cpfTaken(
           (await this.repository.findIdByCpf(organizationId, cpf)) ?? null,
         );
@@ -86,12 +86,4 @@ export class CustomersService {
       throw error;
     }
   }
-}
-
-/** Violação (`23505`) do índice único parcial de CPF por empresa. */
-function isCpfConflict(error: unknown) {
-  const cause = error instanceof Error && error.cause ? error.cause : error;
-  if (typeof cause !== 'object' || cause === null) return false;
-  const { code, constraint } = cause as { code?: unknown; constraint?: unknown };
-  return code === '23505' && constraint === CPF_UNIQUE_INDEX;
 }

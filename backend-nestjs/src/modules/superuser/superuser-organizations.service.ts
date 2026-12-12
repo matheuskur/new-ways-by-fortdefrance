@@ -77,7 +77,7 @@ export class SuperuserOrganizationsService {
       throw error;
     }
     await this.repository.insertAudit(
-      this.audit(session, 'organization.create', created.id, {
+      this.audit(session, 'organizationCreate', created.id, {
         name: data.name,
         slug: data.slug,
         ownerEmail: owner.email,
@@ -95,7 +95,7 @@ export class SuperuserOrganizationsService {
       id,
       data,
       session.user.id,
-      this.audit(session, 'organization.update', id, changed),
+      this.audit(session, 'organizationUpdate', id, changed),
     );
     if (!row) throw superuserErrors.organizationNotFound();
     return this.detail(id);
@@ -121,7 +121,7 @@ export class SuperuserOrganizationsService {
       throw error;
     }
     await this.repository.insertAudit({
-      ...this.audit(session, 'member.add', id, { role: data.role }),
+      ...this.audit(session, 'memberAdd', id, { role: data.role }),
       targetUserId: target.id,
     });
     void this.emails.memberAdded(target, company.name, data.role);
@@ -136,7 +136,7 @@ export class SuperuserOrganizationsService {
       memberId,
       role,
       session.user.id,
-      this.audit(session, 'member.role', id),
+      this.audit(session, 'memberRole', id),
     );
     if (result.status === 'not-found') throw superuserErrors.memberNotFound();
     if (result.status === 'last-owner') throw superuserErrors.lastOwner();
@@ -154,7 +154,7 @@ export class SuperuserOrganizationsService {
     const result = await this.repository.removeMember(
       id,
       memberId,
-      this.audit(session, 'member.remove', id),
+      this.audit(session, 'memberRemove', id),
     );
     if (result.status === 'not-found') throw superuserErrors.memberNotFound();
     if (result.status === 'last-owner') throw superuserErrors.lastOwner();

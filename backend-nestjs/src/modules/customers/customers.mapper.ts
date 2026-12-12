@@ -1,8 +1,6 @@
 import { customerResponseSchema } from './dto/customers.dto.js';
 import type { Author, CustomerResponse } from './dto/customers.dto.js';
-import type { CustomersRepository } from './customers.repository.js';
-
-type StoredCustomer = NonNullable<Awaited<ReturnType<CustomersRepository['findById']>>>;
+import type { StoredCustomer } from './customers.repository.js';
 
 /** Nomes dos autores por id, como devolvidos por `CustomersRepository.findUserNames`. */
 export type AuthorNames = ReadonlyMap<string, string>;
@@ -18,11 +16,11 @@ function toAuthor(id: string | null, names: AuthorNames): Author {
 
 /** Registro do banco para a resposta: datas em ISO 8601 e autoria com o nome. */
 export function toCustomerResponse(row: StoredCustomer, names: AuthorNames): CustomerResponse {
-  const { address, createdAt, updatedAt, createdBy, updatedBy, ...customer } = row;
+  const { birthDate, createdAt, updatedAt, createdBy, updatedBy, ...customer } = row;
   return customerResponseSchema.parse({
     ...customer,
-    // O `left join` sem endereço devolve as colunas nulas.
-    address: address?.zipCode ? address : null,
+    // Coluna `date`: o Prisma devolve meia-noite UTC; a API usa "AAAA-MM-DD".
+    birthDate: birthDate?.toISOString().slice(0, 10) ?? null,
     createdAt: createdAt.toISOString(),
     updatedAt: updatedAt.toISOString(),
     createdBy: toAuthor(createdBy, names),

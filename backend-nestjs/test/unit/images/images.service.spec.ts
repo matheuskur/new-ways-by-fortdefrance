@@ -5,14 +5,14 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { authSession } from '../../fixtures/auth.js';
 import { OrganizationAccessService } from '../../../src/modules/organization/organization-access.service.js';
 import type { Environment } from '../../../src/shared/config/env.js';
-import type { Image } from '../../../src/shared/database/schemas/index.js';
+import type { StoredImage } from '../../../src/modules/images/images.repository.js';
 import { StorageService } from '../../../src/shared/storage/storage.service.js';
 import { ImagesRepository } from '../../../src/modules/images/images.repository.js';
 import { ImagesService } from '../../../src/modules/images/images.service.js';
 
 import type { UploadImageDto } from '../../../src/modules/images/dto/images.dto.js';
 const dto = { key: 'test-image' } as UploadImageDto;
-const image: Image = {
+const image: StoredImage = {
   id: '019a1234-5678-7000-8000-123456789abc',
   keyPrefix: 'test-image',
   key: 'images/org-test/test-image/019a1234-5678-7000-8000-123456789abc',

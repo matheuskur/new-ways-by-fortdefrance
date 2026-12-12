@@ -4,13 +4,13 @@ import { S3ServiceException } from '@aws-sdk/client-s3';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { authSession } from '../../fixtures/auth.js';
 import type { Environment } from '../../../src/shared/config/env.js';
-import type { UserImage } from '../../../src/shared/database/schemas/index.js';
+import type { StoredUserImage } from '../../../src/modules/user-images/user-images.repository.js';
 import { StorageService } from '../../../src/shared/storage/storage.service.js';
 import { UserImagesRepository } from '../../../src/modules/user-images/user-images.repository.js';
 import type { AuthService } from '../../../src/modules/auth/auth.service.js';
 import { UserImagesService } from '../../../src/modules/user-images/user-images.service.js';
 
-const image: UserImage = {
+const image: StoredUserImage = {
   id: '019a1234-5678-7000-8000-123456789abc',
   importedKey: null,
   key: 'images/org-test/user-image/019a1234-5678-7000-8000-123456789abc',

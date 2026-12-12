@@ -1,65 +1,53 @@
-import type { ImageKey } from '../../../src/shared/storage/image-keys.js';
-import type { SQL } from 'drizzle-orm';
-import { PgDialect } from 'drizzle-orm/pg-core';
-import { drizzle } from 'drizzle-orm/node-postgres';
-import type { Pool } from 'pg';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import { ImagesRepository } from '../../../src/modules/images/images.repository.js';
-import { DatabaseService } from '../../../src/shared/database/database.service.js';
-import * as schema from '../../../src/shared/database/schemas/index.js';
+import { prismaError } from '../../prisma-error.js';
+import { createPrismaMock } from '../prisma-mock.js';
 
-describe('ImagesRepository: isolamento no SQL', () => {
-  const query = vi.fn().mockResolvedValue({ rows: [] });
-  const db = drizzle({ client: { query } as unknown as Pool, schema });
-  const repository = new ImagesRepository({ db } as DatabaseService);
+const image = {
+  id: '019a1234-5678-7000-8000-123456789abc',
+  organizationId: 'org',
+  keyPrefix: 'logos',
+  contentType: null,
+  size: null,
+  status: 'pending',
+  createdAt: new Date(),
+  createdBy: 'u1',
+};
 
-  beforeEach(() => query.mockClear());
+describe('ImagesRepository', () => {
+  let mock: ReturnType<typeof createPrismaMock>;
+  let repository: ImagesRepository;
 
-  it.each(['findById', 'markReady'] as const)(
-    '%s inclui id e organização no filtro de persistência',
-    async (operation) => {
-      const id = '599b0722-4044-492b-97e2-24eac74a902a';
-      if (operation === 'findById') await repository.findById('org-allowed', id);
-      else
-        await repository.markReady('org-allowed', id, {
-          contentType: 'image/png',
-          size: 100,
-        });
-      const [statement, values] = query.mock.calls[0];
-      const filter = statement.text.match(
-        /where \("images"\."id" = \$(\d+) and "images"\."organization_id" = \$(\d+)\)/,
-      );
-      expect(filter).not.toBeNull();
-      expect(values[Number(filter![1]) - 1]).toBe('599b0722-4044-492b-97e2-24eac74a902a');
-      expect(values[Number(filter![2]) - 1]).toBe('org-allowed');
-    },
-  );
+  beforeEach(() => {
+    mock = createPrismaMock();
+    repository = new ImagesRepository(mock.service);
+  });
 
-  it('insere apenas organização e prefixo; UUIDv7 e chave completa são gerados pelo banco', async () => {
-    query.mockResolvedValueOnce({
-      rows: [
-        [
-          '019a1234-5678-7000-8000-123456789abc',
-          'org-allowed',
-          'test-image',
-          'images/org-allowed/test-image/019a1234-5678-7000-8000-123456789abc',
-          null,
-          null,
-          'pending',
-          new Date(),
-          'user-1',
-        ],
-      ],
+  it('cria só com empresa, prefixo e autor; o id vem do Prisma e a chave é derivada dele', async () => {
+    mock.prisma.image.create.mockResolvedValue(image);
+
+    const created = await repository.create('org', 'logos' as never, 'u1');
+
+    expect(mock.prisma.image.create).toHaveBeenCalledWith({
+      data: { organizationId: 'org', keyPrefix: 'logos', createdBy: 'u1' },
     });
-    await repository.create('org-allowed', 'test-image' as ImageKey, 'user-1');
-    const [statement, values] = query.mock.calls[0];
-    expect(statement.text).toContain('insert into "images"');
-    expect(statement.text).toContain('"created_by"');
-    expect(values).toEqual(['org-allowed', 'test-image', 'user-1']);
-    expect(new PgDialect().sqlToQuery(schema.images.id.default as SQL).sql).toBe('uuidv7()');
-    expect(schema.images.organizationId.notNull).toBe(true);
-    expect(schema.images.keyPrefix.notNull).toBe(true);
-    expect(schema.images.key.notNull).toBe(true);
-    expect(schema.images.key.generated).toBeDefined();
+    expect(created.key).toBe(`images/org/logos/${image.id}`);
+  });
+
+  it('lê e confirma imagens só da empresa informada', async () => {
+    mock.prisma.image.findFirst.mockResolvedValue(null);
+    await expect(repository.findById('org', image.id)).resolves.toBeNull();
+    expect(mock.prisma.image.findFirst).toHaveBeenCalledWith({
+      where: { id: image.id, organizationId: 'org' },
+    });
+
+    mock.prisma.image.update.mockRejectedValue(prismaError('P2025'));
+    await expect(
+      repository.markReady('org', image.id, { contentType: 'image/png', size: 10 }),
+    ).resolves.toBeNull();
+    expect(mock.prisma.image.update).toHaveBeenCalledWith({
+      where: { id: image.id, organizationId: 'org' },
+      data: { status: 'ready', contentType: 'image/png', size: 10 },
+    });
   });
 });

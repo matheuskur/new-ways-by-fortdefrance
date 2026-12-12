@@ -1,95 +1,125 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { and, eq, like, lt, ne, or } from 'drizzle-orm';
-import { DatabaseService } from '../../shared/database/database.service.js';
-import { userImages, user } from '../../shared/database/schemas/index.js';
-import type { UserImage } from '../../shared/database/schemas/index.js';
+import { z } from 'zod';
+import type { Prisma, UserImage } from '../../generated/prisma/client.js';
+import { PrismaService } from '../../shared/database/prisma.service.js';
+import { nullIfNotFound } from '../../shared/database/prisma-errors.js';
+import { escapeLike } from '../../shared/database/search.js';
+import { TRANSACTION_TIMEOUT_MS } from '../../shared/database/transactions.js';
+import type { PrismaTransaction } from '../../shared/database/transactions.js';
+import { userImageKey } from '../../shared/storage/image-keys.js';
+
+/** Foto pessoal com a chave do objeto no S3. */
+export type StoredUserImage = UserImage & { key: string };
+
+function withKey(image: UserImage): StoredUserImage {
+  return { ...image, key: userImageKey(image) };
+}
+
+/**
+ * Outras fotos que apontam para o mesmo objeto do S3. Só acontece com fotos
+ * importadas: `importedKey` igual, ou igual à chave derivada de outra foto.
+ */
+function sameObject(image: StoredUserImage): Prisma.UserImageWhereInput {
+  const derived = image.key.match(/^user-image\/([^/]+)\/([^/]+)$/);
+  const derivedId = z.uuid().safeParse(derived?.[2]);
+  return {
+    id: { not: image.id },
+    OR: [
+      { importedKey: image.key },
+      ...(derived && derivedId.success
+        ? [{ importedKey: null, userId: derived[1], id: derivedId.data }]
+        : []),
+    ],
+  };
+}
 
 @Injectable()
 export class UserImagesRepository {
-  constructor(@Inject(DatabaseService) private readonly database: DatabaseService) {}
+  constructor(@Inject(PrismaService) private readonly prisma: PrismaService) {}
 
   async create(userId: string) {
-    const [image] = await this.database.db.insert(userImages).values({ userId }).returning();
-    if (!image) throw new Error('Não foi possível criar a foto pendente.');
-    return image;
+    return withKey(await this.prisma.userImage.create({ data: { userId } }));
   }
 
   async markReady(userId: string, id: string, metadata: { contentType: string; size: number }) {
-    const [image] = await this.database.db
-      .update(userImages)
-      .set({ status: 'ready', ...metadata })
-      .where(and(eq(userImages.userId, userId), eq(userImages.id, id)))
-      .returning();
-    return image;
+    const image = await nullIfNotFound(
+      this.prisma.userImage.update({
+        where: { id, userId },
+        data: { status: 'ready', ...metadata },
+      }),
+    );
+    return image && withKey(image);
   }
 
   async findById(userId: string, id: string) {
-    const [image] = await this.database.db
-      .select()
-      .from(userImages)
-      .where(and(eq(userImages.userId, userId), eq(userImages.id, id)))
-      .limit(1);
-    return image;
+    const image = await this.prisma.userImage.findFirst({ where: { id, userId } });
+    return image && withKey(image);
   }
 
-  async withImage<T>(
-    userId: string,
-    id: string,
-    action: (image: UserImage | undefined) => Promise<T>,
-  ) {
-    return this.database.db.transaction(async (tx) => {
-      const [image] = await tx
-        .select()
-        .from(userImages)
-        .where(and(eq(userImages.userId, userId), eq(userImages.id, id)))
-        .for('update');
-      return action(image);
+  /** Executa `action` com a foto bloqueada, para ela não ser apagada no meio. */
+  withImage<T>(userId: string, id: string, action: (image: StoredUserImage | null) => Promise<T>) {
+    return this.prisma.$transaction(async (tx) => action(await this.lockImage(tx, userId, id)), {
+      timeout: TRANSACTION_TIMEOUT_MS,
     });
   }
 
-  async findCleanupCandidates(userId: string, cutoff: Date) {
-    return this.database.db
-      .select({ id: userImages.id })
-      .from(userImages)
-      .where(and(eq(userImages.userId, userId), lt(userImages.createdAt, cutoff)))
-      .orderBy(userImages.createdAt, userImages.id);
+  findCleanupCandidates(userId: string, cutoff: Date) {
+    return this.prisma.userImage.findMany({
+      where: { userId, createdAt: { lt: cutoff } },
+      select: { id: true },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+    });
   }
 
-  async deleteUnreferenced(
+  /**
+   * Apaga a foto se nenhum perfil a usa. O objeto no S3 só é removido se
+   * nenhuma outra foto apontar para ele. Com `cutoff`, só apaga fotos mais antigas.
+   */
+  deleteUnreferenced(
     userId: string,
     id: string,
     removeObject: (key: string) => Promise<void>,
     cutoff?: Date,
   ) {
-    return this.database.db.transaction(async (tx) => {
-      const [image] = await tx
-        .select()
-        .from(userImages)
-        .where(and(eq(userImages.userId, userId), eq(userImages.id, id)))
-        .for('update');
-      if (!image || (cutoff && image.createdAt >= cutoff)) return false;
-      // Preserva fotos referenciadas por qualquer usuário, inclusive URLs com hosts antigos.
-      const [reference] = await tx
-        .select({ id: user.id })
-        .from(user)
-        .where(
-          or(
-            eq(user.image, image.key),
-            like(user.image, `%/user-images/${image.id}`),
-            like(user.image, `%/${image.key}`),
-            like(user.image, `%/${image.key}?%`),
-          ),
-        )
-        .limit(1);
-      if (reference) return false;
-      const [shared] = await tx
-        .select({ id: userImages.id })
-        .from(userImages)
-        .where(and(eq(userImages.key, image.key), ne(userImages.id, image.id)))
-        .limit(1);
-      if (!shared) await removeObject(image.key);
-      await tx.delete(userImages).where(and(eq(userImages.userId, userId), eq(userImages.id, id)));
-      return true;
-    });
+    return this.prisma.$transaction(
+      async (tx) => {
+        const image = await this.lockImage(tx, userId, id);
+        if (!image || (cutoff && image.createdAt >= cutoff)) return false;
+        // Preserva fotos usadas por qualquer usuário, inclusive URLs com hosts antigos.
+        const key = escapeLike(image.key);
+        const reference = await tx.user.findFirst({
+          where: {
+            OR: [
+              { image: image.key },
+              { image: { endsWith: `/user-images/${image.id}` } },
+              { image: { endsWith: `/${key}` } },
+              { image: { contains: `/${key}?` } },
+            ],
+          },
+          select: { id: true },
+        });
+        if (reference) return false;
+        const shared = await tx.userImage.findFirst({
+          where: sameObject(image),
+          select: { id: true },
+        });
+        if (!shared) await removeObject(image.key);
+        await tx.userImage.delete({ where: { id: image.id } });
+        return true;
+      },
+      { timeout: TRANSACTION_TIMEOUT_MS },
+    );
+  }
+
+  /**
+   * Bloqueia a foto até o fim da transação. Um UPDATE que não altera nada tem o
+   * mesmo efeito de `SELECT ... FOR UPDATE`: anexar a foto ao perfil e apagá-la
+   * como órfã nunca acontecem ao mesmo tempo. Devolve `null` se ela não existe.
+   */
+  private async lockImage(tx: PrismaTransaction, userId: string, id: string) {
+    const image = await nullIfNotFound(
+      tx.userImage.update({ where: { id, userId }, data: { userId } }),
+    );
+    return image && withKey(image);
   }
 }

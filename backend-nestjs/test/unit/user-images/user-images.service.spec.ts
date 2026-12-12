@@ -5,7 +5,7 @@ import type { UserImagesRepository } from '../../../src/modules/user-images/user
 import type { AuthService } from '../../../src/modules/auth/auth.service.js';
 import type { ConfigService } from '@nestjs/config';
 import type { Environment } from '../../../src/shared/config/env.js';
-import type { UserImage } from '../../../src/shared/database/schemas/index.js';
+import type { StoredUserImage } from '../../../src/modules/user-images/user-images.repository.js';
 import type { StorageService } from '../../../src/shared/storage/storage.service.js';
 import { authSession } from '../../fixtures/auth.js';
 
@@ -31,7 +31,7 @@ describe('UserImagesService: atualização e limpeza', () => {
     ...authSession,
     user: { ...authSession.user, image: `http://localhost:3000/user-images/${oldId}` },
   };
-  let image: UserImage;
+  let image: StoredUserImage;
 
   beforeEach(() => {
     vi.resetAllMocks();

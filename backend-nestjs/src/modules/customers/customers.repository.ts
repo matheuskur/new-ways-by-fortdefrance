@@ -1,203 +1,170 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { and, asc, count, eq, ilike, inArray, isNull, or, sql } from 'drizzle-orm';
-import type { SQL } from 'drizzle-orm';
-import { DatabaseService } from '../../shared/database/database.service.js';
-import { user } from '../../shared/database/schemas/auth.schema.js';
-import { customerAddresses, customers } from '../../shared/database/schemas/customers.schema.js';
-import type { CustomerAddressInput, CustomerInput } from './dto/customers.dto.js';
-
-/** Padrão de `ilike` que contém o termo, com `%`, `_` e `\` tratados como texto. */
-export function containsPattern(value: string) {
-  return `%${value.replace(/[\\%_]/g, (char) => `\\${char}`)}%`;
-}
+import type { Prisma } from '../../generated/prisma/client.js';
+import { PrismaService } from '../../shared/database/prisma.service.js';
+import { nullIfNotFound } from '../../shared/database/prisma-errors.js';
+import { escapeLike, normalizeSearch } from '../../shared/database/search.js';
+import type { CustomerInput } from './dto/customers.dto.js';
 
 /**
  * Filtro da busca. Nome e e-mail são comparados sem acentos e sem caixa. Um termo
  * só de dígitos e pontuação ("123.456", "(51) 9961") também procura no CPF e no
  * celular, que são gravados só com dígitos.
  */
-export function customerSearchFilter(search: string | undefined): SQL | undefined {
+export function customerSearchFilter(search: string | undefined): Prisma.CustomerWhereInput {
   const term = search?.trim();
-  if (!term) return undefined;
-  const pattern = containsPattern(term);
-  const conditions: (SQL | undefined)[] = [
-    sql`unaccent(${customers.name}) ilike unaccent(${pattern})`,
-    sql`unaccent(${customers.email}) ilike unaccent(${pattern})`,
+  if (!term) return {};
+  const normalized = escapeLike(normalizeSearch(term));
+  const conditions: Prisma.CustomerWhereInput[] = [
+    { searchName: { contains: normalized } },
+    { email: { contains: normalized, mode: 'insensitive' } },
   ];
   const digits = term.replace(/\D/g, '');
   if (digits && /^[\d\s.\-()/]+$/.test(term)) {
-    const digitsPattern = containsPattern(digits);
-    conditions.push(ilike(customers.cpf, digitsPattern), ilike(customers.phone, digitsPattern));
+    conditions.push({ cpf: { contains: digits } }, { phone: { contains: digits } });
   }
-  return or(...conditions);
+  return { OR: conditions };
 }
 
-const customerColumns = {
-  id: customers.id,
-  name: customers.name,
-  cpf: customers.cpf,
-  phone: customers.phone,
-  email: customers.email,
-};
+const summary = {
+  id: true,
+  name: true,
+  cpf: true,
+  phone: true,
+  email: true,
+} satisfies Prisma.CustomerSelect;
 
-const addressColumns = {
-  zipCode: customerAddresses.zipCode,
-  street: customerAddresses.street,
-  number: customerAddresses.number,
-  complement: customerAddresses.complement,
-  district: customerAddresses.district,
-  city: customerAddresses.city,
-  state: customerAddresses.state,
-};
+const details = {
+  ...summary,
+  birthDate: true,
+  createdAt: true,
+  updatedAt: true,
+  createdBy: true,
+  updatedBy: true,
+  address: {
+    select: {
+      zipCode: true,
+      street: true,
+      number: true,
+      complement: true,
+      district: true,
+      city: true,
+      state: true,
+    },
+  },
+} satisfies Prisma.CustomerSelect;
+
+export type StoredCustomer = Prisma.CustomerGetPayload<{ select: typeof details }>;
+
+/** Colunas gravadas a partir da entrada: a busca usa o nome normalizado. */
+function customerData({ address: _address, birthDate, ...data }: CustomerInput) {
+  return {
+    ...data,
+    searchName: normalizeSearch(data.name),
+    birthDate: birthDate ? new Date(birthDate) : null,
+  };
+}
+
+/** Clientes não excluídos da empresa. */
+function activeCustomer(organizationId: string) {
+  return { organizationId, deletedAt: null };
+}
 
 @Injectable()
 export class CustomersRepository {
-  constructor(@Inject(DatabaseService) private readonly database: DatabaseService) {}
+  constructor(@Inject(PrismaService) private readonly prisma: PrismaService) {}
 
-  private get db() {
-    return this.database.db;
-  }
-
-  /** Clientes não excluídos da empresa, por nome, com o total para a paginação. */
+  /** Clientes da empresa, por nome, com cidade e UF e o total para a paginação. */
   async list(organizationId: string, search: string | undefined, page: number, pageSize: number) {
-    const filter = and(
-      eq(customers.organizationId, organizationId),
-      isNull(customers.deletedAt),
-      customerSearchFilter(search),
-    );
-    const [rows, [totals]] = await Promise.all([
-      this.db
-        .select({
-          ...customerColumns,
-          city: customerAddresses.city,
-          state: customerAddresses.state,
-        })
-        .from(customers)
-        .leftJoin(customerAddresses, eq(customerAddresses.customerId, customers.id))
-        .where(filter)
-        .orderBy(asc(customers.name), asc(customers.id))
-        .limit(pageSize)
-        .offset(page * pageSize),
-      this.db.select({ total: count() }).from(customers).where(filter),
+    const where = { ...activeCustomer(organizationId), ...customerSearchFilter(search) };
+    const [customers, total] = await this.prisma.$transaction([
+      this.prisma.customer.findMany({
+        where,
+        select: { ...summary, address: { select: { city: true, state: true } } },
+        orderBy: [{ name: 'asc' }, { id: 'asc' }],
+        skip: page * pageSize,
+        take: pageSize,
+      }),
+      this.prisma.customer.count({ where }),
     ]);
-    return { rows, total: totals?.total ?? 0 };
+    const rows = customers.map(({ address, ...customer }) => ({
+      ...customer,
+      city: address?.city ?? null,
+      state: address?.state ?? null,
+    }));
+    return { rows, total };
   }
 
-  /** Cliente não excluído da empresa, com o endereço (nulo quando não há). */
-  async findById(organizationId: string, id: string) {
-    const [row] = await this.db
-      .select({
-        ...customerColumns,
-        birthDate: customers.birthDate,
-        createdAt: customers.createdAt,
-        updatedAt: customers.updatedAt,
-        createdBy: customers.createdBy,
-        updatedBy: customers.updatedBy,
-        address: addressColumns,
-      })
-      .from(customers)
-      .leftJoin(customerAddresses, eq(customerAddresses.customerId, customers.id))
-      .where(
-        and(
-          eq(customers.organizationId, organizationId),
-          eq(customers.id, id),
-          isNull(customers.deletedAt),
-        ),
-      )
-      .limit(1);
-    return row;
-  }
-
-  /** Id do cliente não excluído com o CPF, para indicar o cadastro existente no conflito. */
-  async findIdByCpf(organizationId: string, cpf: string) {
-    const [row] = await this.db
-      .select({ id: customers.id })
-      .from(customers)
-      .where(
-        and(
-          eq(customers.organizationId, organizationId),
-          eq(customers.cpf, cpf),
-          isNull(customers.deletedAt),
-        ),
-      )
-      .limit(1);
-    return row?.id;
-  }
-
-  /** Cria o cliente e o endereço na mesma transação. */
-  create(organizationId: string, { address, ...data }: CustomerInput, actorId: string) {
-    return this.db.transaction(async (tx) => {
-      const [created] = await tx
-        .insert(customers)
-        .values({ ...data, organizationId, createdBy: actorId, updatedBy: actorId })
-        .returning({ id: customers.id });
-      if (!created) throw new Error('A criação do cliente não devolveu o registro.');
-      if (address) {
-        await tx
-          .insert(customerAddresses)
-          .values({ ...address, customerId: created.id, createdBy: actorId, updatedBy: actorId });
-      }
-      return created.id;
+  /** Cliente da empresa com o endereço (nulo quando não há). */
+  findById(organizationId: string, id: string) {
+    return this.prisma.customer.findFirst({
+      where: { id, ...activeCustomer(organizationId) },
+      select: details,
     });
+  }
+
+  /** Id do cliente com o CPF, para indicar o cadastro existente no conflito. */
+  async findIdByCpf(organizationId: string, cpf: string) {
+    const customer = await this.prisma.customer.findFirst({
+      where: { cpf, ...activeCustomer(organizationId) },
+      select: { id: true },
+    });
+    return customer?.id;
+  }
+
+  /** Cria o cliente e o endereço numa única escrita aninhada (atômica). */
+  async create(organizationId: string, data: CustomerInput, actorId: string) {
+    const author = { createdBy: actorId, updatedBy: actorId };
+    const customer = await this.prisma.customer.create({
+      data: {
+        ...customerData(data),
+        ...author,
+        organizationId,
+        address: data.address ? { create: { ...data.address, ...author } } : undefined,
+      },
+      select: { id: true },
+    });
+    return customer.id;
   }
 
   /**
    * Edita o cliente e substitui o endereço na mesma transação: `null` remove o
-   * endereço; caso contrário, cria ou atualiza. Devolve `undefined` se o cliente
-   * não existe na empresa ou foi excluído.
+   * endereço; caso contrário, cria ou atualiza. `null` se o cliente não existe.
    */
-  update(organizationId: string, id: string, { address, ...data }: CustomerInput, actorId: string) {
-    return this.db.transaction(async (tx) => {
-      const [updated] = await tx
-        .update(customers)
-        .set({ ...data, updatedBy: actorId })
-        .where(
-          and(
-            eq(customers.organizationId, organizationId),
-            eq(customers.id, id),
-            isNull(customers.deletedAt),
-          ),
-        )
-        .returning({ id: customers.id });
-      if (!updated) return undefined;
-      await this.saveAddress(tx, updated.id, address, actorId);
-      return updated.id;
+  update(organizationId: string, id: string, data: CustomerInput, actorId: string) {
+    const { address } = data;
+    return this.prisma.$transaction(async (tx) => {
+      const customer = await nullIfNotFound(
+        tx.customer.update({
+          where: { id, ...activeCustomer(organizationId) },
+          data: {
+            ...customerData(data),
+            updatedBy: actorId,
+            address: address
+              ? {
+                  upsert: {
+                    create: { ...address, createdBy: actorId, updatedBy: actorId },
+                    update: { ...address, updatedBy: actorId },
+                  },
+                }
+              : undefined,
+          },
+          select: { id: true },
+        }),
+      );
+      if (customer && !address) await tx.customerAddress.deleteMany({ where: { customerId: id } });
+      return customer?.id ?? null;
     });
   }
 
-  private async saveAddress(
-    tx: Parameters<Parameters<DatabaseService['db']['transaction']>[0]>[0],
-    customerId: string,
-    address: CustomerAddressInput | null,
-    actorId: string,
-  ) {
-    if (!address) {
-      await tx.delete(customerAddresses).where(eq(customerAddresses.customerId, customerId));
-      return;
-    }
-    await tx
-      .insert(customerAddresses)
-      .values({ ...address, customerId, createdBy: actorId, updatedBy: actorId })
-      .onConflictDoUpdate({
-        target: customerAddresses.customerId,
-        set: { ...address, updatedBy: actorId, updatedAt: new Date() },
-      });
-  }
-
   /** Exclusão lógica: o cliente some das telas, e o CPF fica livre para novo cadastro. */
-  async softDelete(organizationId: string, id: string, actorId: string) {
-    const [deleted] = await this.db
-      .update(customers)
-      .set({ deletedAt: new Date(), deletedBy: actorId })
-      .where(
-        and(
-          eq(customers.organizationId, organizationId),
-          eq(customers.id, id),
-          isNull(customers.deletedAt),
-        ),
-      )
-      .returning({ id: customers.id });
-    return deleted;
+  softDelete(organizationId: string, id: string, actorId: string) {
+    return nullIfNotFound(
+      this.prisma.customer.update({
+        where: { id, ...activeCustomer(organizationId) },
+        data: { deletedAt: new Date(), deletedBy: actorId },
+        select: { id: true },
+      }),
+    );
   }
 
   /**
@@ -206,10 +173,10 @@ export class CustomersRepository {
    */
   async findUserNames(ids: readonly string[]): Promise<Map<string, string>> {
     if (ids.length === 0) return new Map();
-    const rows = await this.db
-      .select({ id: user.id, name: user.name })
-      .from(user)
-      .where(inArray(user.id, [...ids]));
-    return new Map(rows.map((row) => [row.id, row.name]));
+    const users = await this.prisma.user.findMany({
+      where: { id: { in: [...ids] } },
+      select: { id: true, name: true },
+    });
+    return new Map(users.map((user) => [user.id, user.name]));
   }
 }

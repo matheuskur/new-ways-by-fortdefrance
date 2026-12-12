@@ -5,6 +5,7 @@ import type { CustomersRepository } from '../../../src/modules/customers/custome
 import { CustomersService } from '../../../src/modules/customers/customers.service.js';
 import type { CustomerInput } from '../../../src/modules/customers/dto/customers.dto.js';
 import type { OrganizationAccessService } from '../../../src/modules/organization/organization-access.service.js';
+import { prismaError } from '../../prisma-error.js';
 
 const customerId = '019a1234-5678-7000-8000-123456789001';
 const existingId = '019a1234-5678-7000-8000-123456789002';
@@ -23,25 +24,14 @@ const stored = {
   cpf: input.cpf,
   phone: input.phone,
   email: null,
-  birthDate: '1990-05-20',
+  birthDate: new Date('1990-05-20'),
   createdAt: new Date('2026-01-01T10:00:00.000Z'),
   updatedAt: new Date('2026-02-01T12:00:00.000Z'),
   createdBy: 'user-1',
   updatedBy: 'gone',
-  // O `left join` sem endereço devolve as colunas nulas.
-  address: {
-    zipCode: null,
-    street: null,
-    number: null,
-    complement: null,
-    district: null,
-    city: null,
-    state: null,
-  },
+  address: null,
 };
-const cpfConflict = new Error('db', {
-  cause: { code: '23505', constraint: 'customers_organization_cpf_key' },
-});
+const cpfConflict = prismaError('P2002', 'Customer');
 
 function setup() {
   const repository = {
@@ -111,7 +101,8 @@ describe('CustomersService', () => {
   });
 
   it('não confunde outras violações com o CPF repetido', async () => {
-    const other = new Error('db', { cause: { code: '23505', constraint: 'outra' } });
+    // Restrição única de outro modelo (o endereço), não o CPF do cliente.
+    const other = prismaError('P2002', 'CustomerAddress');
     ctx.repository.create.mockRejectedValue(other);
     await expect(ctx.service.create(input, session)).rejects.toBe(other);
   });

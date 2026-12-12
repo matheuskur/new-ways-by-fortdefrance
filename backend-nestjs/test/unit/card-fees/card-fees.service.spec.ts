@@ -23,9 +23,7 @@ describe('CardFeesService', () => {
     const service = serviceWith([
       {
         id: brandA,
-        providerId: providerA,
-        providerName: 'InfinitePay',
-        providerLogo: '<svg></svg>',
+        provider: { id: providerA, name: 'InfinitePay', logo: '<svg></svg>' },
         name: 'Visa / Mastercard',
         channel: 'Presencial',
         logo: null,
@@ -59,21 +57,18 @@ describe('CardFeesService', () => {
       name: 'Visa / Mastercard',
       channel: 'Presencial',
       logo: null,
-      providerLogo: null,
     };
     const brands = await serviceWith([
       {
         ...common,
         id: brandA,
-        providerId: providerA,
-        providerName: 'InfinitePay',
+        provider: { id: providerA, name: 'InfinitePay', logo: null },
         rates: [{ installments: 2, ratePercent: '3.94' }],
       },
       {
         ...common,
         id: brandB,
-        providerId: providerB,
-        providerName: 'Outro provedor',
+        provider: { id: providerB, name: 'Outro provedor', logo: null },
         rates: [{ installments: 2, ratePercent: '5.00' }],
       },
     ]).findAll(session);

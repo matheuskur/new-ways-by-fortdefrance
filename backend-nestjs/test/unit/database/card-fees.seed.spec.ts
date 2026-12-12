@@ -1,25 +1,18 @@
-import { drizzle } from 'drizzle-orm/node-postgres';
-import type { Pool } from 'pg';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { DatabaseService } from '../../../src/shared/database/database.service.js';
+import { beforeEach, describe, expect, it } from 'vitest';
 import { seedCardFees } from '../../../src/shared/database/seeds/card-fees.seed.js';
 import {
   initialTaxBrands,
   initialTaxProvider,
 } from '../../../src/shared/database/seeds/card-fees.data.js';
-import * as schema from '../../../src/shared/database/schemas/index.js';
+import { createPrismaMock } from '../prisma-mock.js';
 
 describe('seedCardFees', () => {
-  const query =
-    vi.fn<(statement: { text: string }, values?: unknown[]) => Promise<{ rows: unknown[][] }>>();
-  const db = drizzle({ client: { query } as unknown as Pool, schema });
-  const database = { db } as DatabaseService;
-  const statements = () => query.mock.calls.map(([statement]) => statement.text);
+  let mock: ReturnType<typeof createPrismaMock>;
 
   beforeEach(() => {
-    query.mockReset().mockImplementation(async (statement) => ({
-      rows: statement.text.includes('from "tax_providers"') ? [['provider-id']] : [],
-    }));
+    mock = createPrismaMock();
+    mock.prisma.taxProvider.upsert.mockResolvedValue({ id: 'provider-id', logo: 'svg' });
+    mock.prisma.taxBrand.findMany.mockResolvedValue([]);
   });
 
   it('usa somente o ícone SVG da InfinitePay, sem o texto do logotipo', () => {
@@ -91,88 +84,56 @@ describe('seedCardFees', () => {
     for (const group of initialTaxBrands) expect(group.logo).toMatch(/^<svg.*<\/svg>$/);
   });
 
-  it('insere as três bandeiras com as 12 parcelas em JSON na mesma transação', async () => {
-    await expect(seedCardFees(database, 'org-id')).resolves.toBe(3);
-    const providerInsert = query.mock.calls.find(([sql]) =>
-      sql.text.startsWith('insert into "tax_providers"'),
+  it('cria o provedor e as três bandeiras com as 12 parcelas em JSON, numa transação serializável', async () => {
+    await expect(seedCardFees(mock.service, 'org-id')).resolves.toBe(3);
+    expect(mock.prisma.$transaction).toHaveBeenCalledWith(
+      expect.any(Function),
+      expect.objectContaining({ isolationLevel: 'Serializable' }),
     );
-    expect(providerInsert?.[1]?.slice(0, 3)).toEqual([
-      'org-id',
-      'InfinitePay',
-      initialTaxProvider.logo,
-    ]);
-    expect(providerInsert?.[0].text).toMatch(
-      /on conflict \("organization_id","name"\) do update set "logo" = excluded\.logo, "updated_at" = \$4 where "tax_providers"\."logo" is null$/,
-    );
-    const brandInserts = query.mock.calls.filter(([sql]) =>
-      sql.text.startsWith('insert into "tax_brands"'),
-    );
-    expect(brandInserts).toHaveLength(1);
-    const [, values] = brandInserts[0]!;
-    expect(statements().find((sql) => sql.includes('for update'))).toContain('"tax_providers"');
-    expect(values?.filter((value) => value === 'org-id')).toHaveLength(3);
-    expect(values?.filter((value) => value === 'provider-id')).toHaveLength(3);
-    const rates = values
-      ?.filter((value): value is string => typeof value === 'string' && value.startsWith('[{'))
-      .map((value) => JSON.parse(value) as { installments: number; ratePercent: string }[]);
-    expect(rates).toHaveLength(3);
-    for (const [index, brand] of initialTaxBrands.entries()) {
-      expect(rates?.[index]?.map((rate) => rate.installments)).toEqual([
-        1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12,
-      ]);
-      expect(rates?.[index]?.map((rate) => rate.ratePercent)).toEqual(brand.rates);
+    expect(mock.prisma.taxProvider.upsert).toHaveBeenCalledWith({
+      where: { organizationId_name: { organizationId: 'org-id', name: 'InfinitePay' } },
+      create: { ...initialTaxProvider, organizationId: 'org-id' },
+      update: {},
+      select: { id: true, logo: true },
+    });
+    const { data } = mock.prisma.taxBrand.createMany.mock.calls[0]![0];
+    expect(data).toHaveLength(3);
+    for (const brand of data) {
+      expect(brand).toMatchObject({ organizationId: 'org-id', providerId: 'provider-id' });
+      expect(brand.rates.map((rate: { installments: number }) => rate.installments)).toEqual(
+        Array.from({ length: 12 }, (_, index) => index + 1),
+      );
     }
-    expect(statements()[0]).toBe('begin');
-    expect(statements().at(-1)).toBe('commit');
+  });
+
+  it('completa o logo do provedor existente sem substituir um logo já cadastrado', async () => {
+    await seedCardFees(mock.service, 'org-id');
+    expect(mock.prisma.taxProvider.update).not.toHaveBeenCalled();
+
+    mock.prisma.taxProvider.upsert.mockResolvedValue({ id: 'provider-id', logo: null });
+    await seedCardFees(mock.service, 'org-id');
+    expect(mock.prisma.taxProvider.update).toHaveBeenCalledWith({
+      where: { id: 'provider-id' },
+      data: { logo: initialTaxProvider.logo },
+    });
   });
 
   it('reconhece bandeiras existentes pelo nome sem sobrescrevê-las nem duplicá-las', async () => {
-    query.mockImplementation(async (statement) => ({
-      rows: statement.text.includes('from "tax_providers"')
-        ? [['provider-id']]
-        : statement.text.includes('from "tax_brands"')
-          ? initialTaxBrands.map((brand) => [brand.name])
-          : [],
-    }));
-    await expect(seedCardFees(database, 'org-id')).resolves.toBe(0);
-    expect(statements().some((sql) => sql.startsWith('insert into "tax_brands"'))).toBe(false);
-    expect(statements().some((sql) => sql.startsWith('update '))).toBe(false);
-    const lookup = query.mock.calls.find(([sql]) => sql.text.includes('from "tax_brands"'));
-    expect(lookup?.[1]).toEqual(['org-id', 'provider-id']);
+    mock.prisma.taxBrand.findMany.mockResolvedValue(initialTaxBrands.map(({ name }) => ({ name })));
+    await expect(seedCardFees(mock.service, 'org-id')).resolves.toBe(0);
+    expect(mock.prisma.taxBrand.createMany).not.toHaveBeenCalled();
+    expect(mock.prisma.taxBrand.update).not.toHaveBeenCalled();
   });
 
-  it('insere somente as bandeiras iniciais ausentes, mesmo após renomear outra', async () => {
-    query.mockImplementation(async (statement) => ({
-      rows: statement.text.includes('from "tax_providers"')
-        ? [['provider-id']]
-        : statement.text.includes('from "tax_brands"')
-          ? [[initialTaxBrands[0].name], ['Nome editado']]
-          : [],
-    }));
-    await expect(seedCardFees(database, 'org-id')).resolves.toBe(2);
-    const insert = query.mock.calls.find(([sql]) =>
-      sql.text.startsWith('insert into "tax_brands"'),
+  it('cria somente as bandeiras iniciais ausentes, mesmo após renomear outra', async () => {
+    mock.prisma.taxBrand.findMany.mockResolvedValue([
+      { name: initialTaxBrands[0]!.name },
+      { name: 'Renomeada pelo usuário' },
+    ]);
+    await expect(seedCardFees(mock.service, 'org-id')).resolves.toBe(2);
+    const { data } = mock.prisma.taxBrand.createMany.mock.calls[0]![0];
+    expect(data.map((brand: { name: string }) => brand.name)).toEqual(
+      initialTaxBrands.slice(1).map((brand) => brand.name),
     );
-    expect(insert?.[1]).not.toContain(initialTaxBrands[0].name);
-    expect(insert?.[1]).toContain(initialTaxBrands[1].name);
-    expect(insert?.[1]).toContain(initialTaxBrands[2].name);
-  });
-
-  it('reverte o provedor se a inserção das bandeiras falhar', async () => {
-    query.mockImplementation(async (statement) => {
-      if (statement.text.startsWith('insert into "tax_brands"')) throw new Error('Falha simulada');
-      return { rows: statement.text.includes('from "tax_providers"') ? [['provider-id']] : [] };
-    });
-    await expect(seedCardFees(database, 'org-id')).rejects.toThrow();
-    expect(statements().at(-1)).toBe('rollback');
-    expect(statements()).not.toContain('commit');
-  });
-  it('interrompe o seed se o provedor não puder ser consultado', async () => {
-    query.mockResolvedValue({ rows: [] });
-    await expect(seedCardFees(database, 'org-id')).rejects.toThrow(
-      'Provedor inicial de taxas não encontrado.',
-    );
-    expect(statements().at(-1)).toBe('rollback');
-    expect(statements().some((sql) => sql.startsWith('insert into "tax_brands"'))).toBe(false);
   });
 });

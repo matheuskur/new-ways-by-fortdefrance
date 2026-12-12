@@ -1,0 +1,45 @@
+// Imagens no S3. O registro é criado `pending` antes de assinar a URL de envio
+// e passa a `ready` depois de conferir o objeto. A chave do objeto não é
+// gravada: é calculada a partir do registro em src/shared/storage/image-keys.ts.
+
+enum ImageStatus {
+  pending
+  ready
+
+  @@map("image_status")
+}
+
+/// Imagens de empresa, com chave `images/<organizationId>/<keyPrefix>/<id>`.
+/// CHECK na migração: em `ready`, tipo e tamanho preenchidos; tamanho positivo.
+model Image {
+  id             String      @id @default(uuid(7)) @db.Uuid
+  organizationId String      @map("organization_id")
+  keyPrefix      String      @map("key_prefix")
+  contentType    String?     @map("content_type")
+  size           Int?
+  status         ImageStatus @default(pending)
+  createdAt      DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
+  createdBy      String?     @map("created_by")
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+
+  @@map("images")
+}
+
+/// Fotos pessoais, sem empresa, com chave `user-image/<userId>/<id>`.
+/// CHECK na migração: em `ready`, tipo e tamanho preenchidos; tamanho positivo.
+model UserImage {
+  id          String      @id @default(uuid(7)) @db.Uuid
+  userId      String      @map("user_id")
+  /// Objeto original preservado na migração das fotos, sem cópia no S3.
+  /// Quando preenchido, é a chave da foto.
+  importedKey String?     @map("imported_key")
+  contentType String?     @map("content_type")
+  size        Int?
+  status      ImageStatus @default(pending)
+  createdAt   DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@map("user_images")
+}

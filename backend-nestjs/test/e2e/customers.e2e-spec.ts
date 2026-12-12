@@ -13,6 +13,7 @@ import type { CustomerInput } from '../../src/modules/customers/dto/customers.dt
 import { OrganizationAccessService } from '../../src/modules/organization/organization-access.service.js';
 import { OrganizationRepository } from '../../src/modules/organization/organization.repository.js';
 import { authSession } from '../fixtures/auth.js';
+import { prismaError } from '../prisma-error.js';
 
 const customerId = '019a1234-5678-7000-8000-123456789001';
 const existingId = '019a1234-5678-7000-8000-123456789002';
@@ -54,8 +55,7 @@ const response = {
   createdBy: { id: 'owner', name: 'Dona da Empresa' },
   updatedBy: { id: 'member', name: 'Membro' },
 };
-const cpfConflict = () =>
-  new Error('db', { cause: { code: '23505', constraint: 'customers_organization_cpf_key' } });
+const cpfConflict = () => prismaError('P2002', 'Customer');
 
 // Controller, validação, service e autorização reais; banco e sessão simulados.
 describe('Clientes HTTP', () => {

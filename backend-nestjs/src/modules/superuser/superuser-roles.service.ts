@@ -52,7 +52,7 @@ export class SuperuserRolesService {
     if (!target.emailVerified && actor.kind !== 'seed') throw superuserErrors.userNotVerified();
     const result = await this.repository.setRole(target.id, 'superuser', {
       actor: actorName(actor),
-      action: 'superuser.grant',
+      action: 'superuserGrant',
     });
     if (result === 'not-found') throw superuserErrors.userNotFound();
     if (result === 'unchanged') return 'unchanged';
@@ -83,7 +83,7 @@ export class SuperuserRolesService {
     const recipients = await this.repository.listActiveSuperusers();
     const result = await this.repository.setRole(target.id, 'user', {
       actor: actorName(actor),
-      action: 'superuser.revoke',
+      action: 'superuserRevoke',
     });
     if (result === 'not-found') throw superuserErrors.userNotFound();
     if (result === 'last-superuser') throw superuserErrors.lastSuperuser();

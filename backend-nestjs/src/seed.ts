@@ -1,8 +1,7 @@
-import { organization } from './shared/database/schemas/organization.schema.js';
 import 'reflect-metadata';
 import { NestFactory } from '@nestjs/core';
 import type { INestApplicationContext } from '@nestjs/common';
-import { DatabaseService } from './shared/database/database.service.js';
+import { PrismaService } from './shared/database/prisma.service.js';
 import { SeedsModule } from './shared/database/seeds/seeds.module.js';
 import { InitialSeedService } from './shared/database/seeds/initial-seed.service.js';
 import { seedCardFees } from './shared/database/seeds/card-fees.seed.js';
@@ -32,10 +31,10 @@ try {
       ? 'Usuário inicial promovido a superusuário.'
       : 'Usuário inicial já é superusuário.',
   );
-  const database = app.get(DatabaseService);
-  const organizations = await database.db.select({ id: organization.id }).from(organization);
+  const prisma = app.get(PrismaService);
+  const organizations = await prisma.organization.findMany({ select: { id: true } });
   let brandsCreated = 0;
-  for (const company of organizations) brandsCreated += await seedCardFees(database, company.id);
+  for (const company of organizations) brandsCreated += await seedCardFees(prisma, company.id);
   console.info(
     `Taxas de cartão: ${brandsCreated} bandeira(s) criada(s); bandeiras existentes preservadas.`,
   );

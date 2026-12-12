@@ -9,6 +9,7 @@ import {
   taxRateSchema,
 } from '../../../src/modules/card-fees/dto/card-fees.dto.js';
 import { authSession } from '../../fixtures/auth.js';
+import { prismaError } from '../../prisma-error.js';
 
 const id = '019a1234-5678-7000-8000-123456789abc';
 const createdAt = new Date('2026-01-01T10:00:00.000Z');
@@ -114,7 +115,7 @@ describe('Gerenciamento de taxas por empresa', () => {
     expect(repository.saveProvider).toHaveBeenCalledWith('org-test', provider, 'user-test', id);
     repository.findProvider.mockResolvedValue({ id });
     await expect(service.saveBrand(data, authSession, id)).rejects.toThrow(NotFoundException);
-    repository.saveProvider.mockRejectedValue(new Error('db', { cause: { code: '23505' } }));
+    repository.saveProvider.mockRejectedValue(prismaError('P2002'));
     await expect(service.saveProvider(provider, authSession)).rejects.toThrow(ConflictException);
   });
   it('aceita quantidades acima de 12 e rejeita parcelas/percentuais inválidos ou duplicados', () => {
@@ -147,7 +148,7 @@ describe('Gerenciamento de taxas por empresa', () => {
   });
 });
 
-describe('Respostas com registros completos do Drizzle', () => {
+describe('Respostas com registros completos do banco', () => {
   const audit = { organizationId: 'org-test', ...dates };
   const providerRow = { ...audit, id, ...provider };
   const brandRow = { ...audit, ...data, id };
@@ -234,7 +235,7 @@ describe('Remoção de provedores e bandeiras', () => {
 
   it('preserva provedores que possuem bandeiras vinculadas', async () => {
     const { repository, service } = setup();
-    repository.removeProvider.mockRejectedValue(new Error('db', { cause: { code: '23503' } }));
+    repository.removeProvider.mockRejectedValue(prismaError('P2003'));
 
     await expect(service.removeProvider(id, authSession)).rejects.toThrow(ConflictException);
   });

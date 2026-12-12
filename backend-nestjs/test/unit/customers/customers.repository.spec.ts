@@ -1,14 +1,14 @@
-import { drizzle } from 'drizzle-orm/node-postgres';
-import type { Pool } from 'pg';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import {
   CustomersRepository,
-  containsPattern,
+  customerSearchFilter,
 } from '../../../src/modules/customers/customers.repository.js';
 import type { CustomerInput } from '../../../src/modules/customers/dto/customers.dto.js';
-import type { DatabaseService } from '../../../src/shared/database/database.service.js';
-import * as schema from '../../../src/shared/database/schemas/index.js';
+import { escapeLike, normalizeSearch } from '../../../src/shared/database/search.js';
+import { prismaError } from '../../prisma-error.js';
+import { createPrismaMock } from '../prisma-mock.js';
 
+const org = 'org-1';
 const customerId = '019a1234-5678-7000-8000-123456789001';
 const address = {
   zipCode: '90010000',
@@ -24,130 +24,131 @@ const input: CustomerInput = {
   cpf: '52998224725',
   phone: '51996174061',
   email: null,
-  birthDate: null,
+  birthDate: '1990-05-01',
   address,
 };
 
-type Statement = { text: string };
-
-function setup(rows: (statement: Statement) => unknown[][] = () => []) {
-  const query = vi.fn(async (statement: Statement, _values?: unknown[]) => ({
-    rows: rows(statement),
-  }));
-  const db = drizzle({ client: { query } as unknown as Pool, schema });
-  const statements = () =>
-    query.mock.calls.map(([statement, values]) => ({ ...statement, values }));
-  return { query, statements, repository: new CustomersRepository({ db } as DatabaseService) };
-}
-
-describe('containsPattern', () => {
+describe('busca de clientes', () => {
   it('escapa curingas e a barra para valerem como texto', () => {
-    expect(containsPattern('50%_off\\')).toBe('%50\\%\\_off\\\\%');
+    expect(escapeLike('50%_a\\b')).toBe('50\\%\\_a\\\\b');
+  });
+
+  it('normaliza sem acentos e em minúsculas, como a coluna de busca', () => {
+    expect(normalizeSearch('JOÃO CONCEIÇÃO')).toBe('joao conceicao');
+  });
+
+  it('procura no nome normalizado e no e-mail, com o termo escapado', () => {
+    expect(customerSearchFilter(' João_% ')).toEqual({
+      OR: [
+        { searchName: { contains: 'joao\\_\\%' } },
+        { email: { contains: 'joao\\_\\%', mode: 'insensitive' } },
+      ],
+    });
+  });
+
+  it('procura também no CPF e no celular quando o termo só tem dígitos e pontuação', () => {
+    expect(customerSearchFilter('(51) 9961').OR).toEqual(
+      expect.arrayContaining([{ cpf: { contains: '519961' } }, { phone: { contains: '519961' } }]),
+    );
+    expect(customerSearchFilter('Ana 51').OR).toHaveLength(2);
+  });
+
+  it('não filtra sem termo', () => {
+    expect(customerSearchFilter('  ')).toEqual({});
+    expect(customerSearchFilter(undefined)).toEqual({});
   });
 });
 
-describe('CustomersRepository (PostgreSQL simulado)', () => {
-  let ctx: ReturnType<typeof setup>;
+describe('CustomersRepository', () => {
+  let mock: ReturnType<typeof createPrismaMock>;
+  let repository: CustomersRepository;
+  const active = { organizationId: org, deletedAt: null };
 
   beforeEach(() => {
-    ctx = setup((statement) =>
-      statement.text.startsWith('insert into "customers"') ||
-      statement.text.startsWith('update "customers"')
-        ? [[customerId]]
-        : statement.text.includes('count(')
-          ? [[0]]
-          : [],
-    );
+    mock = createPrismaMock();
+    repository = new CustomersRepository(mock.service);
   });
 
   it('filtra pela empresa e esconde excluídos em toda leitura e escrita', async () => {
-    await ctx.repository.list('org-test', undefined, 0, 20);
-    await ctx.repository.findById('org-test', customerId);
-    await ctx.repository.findIdByCpf('org-test', input.cpf);
-    await ctx.repository.softDelete('org-test', customerId, 'user-1');
-    for (const statement of ctx.statements()) {
-      expect(statement.text).toContain('"customers"."organization_id" =');
-      expect(statement.text).toContain('"customers"."deleted_at" is null');
-      expect(statement.values).toContain('org-test');
-    }
+    mock.prisma.customer.findMany.mockResolvedValue([]);
+    mock.prisma.customer.count.mockResolvedValue(0);
+    mock.prisma.customer.update.mockRejectedValue(prismaError('P2025'));
+
+    await repository.list(org, undefined, 0, 20);
+    await repository.findById(org, customerId);
+    await repository.findIdByCpf(org, input.cpf);
+    await repository.update(org, customerId, input, 'u1');
+    await repository.softDelete(org, customerId, 'u1');
+
+    const calls = [
+      ...mock.prisma.customer.findMany.mock.calls,
+      ...mock.prisma.customer.count.mock.calls,
+      ...mock.prisma.customer.findFirst.mock.calls,
+      ...mock.prisma.customer.update.mock.calls,
+    ];
+    expect(calls).toHaveLength(6);
+    for (const [args] of calls) expect(args.where).toMatchObject(active);
   });
 
-  it('busca por "contém" no nome e no e-mail sem acentos, com o termo escapado', async () => {
-    await ctx.repository.list('org-test', 'joão_50%', 2, 20);
-    const [select, total] = ctx.statements();
-    for (const statement of [select!, total!]) {
-      expect(statement.text).toContain('unaccent("customers"."name") ilike unaccent($');
-      expect(statement.text).toContain('unaccent("customers"."email") ilike unaccent($');
-      expect(statement.text).not.toContain('"customers"."cpf" ilike');
-      expect(statement.values).toContain('%joão\\_50\\%%');
-    }
-    expect(select!.text).toMatch(/order by "customers"\."name" asc, "customers"\."id" asc/);
-    expect(select!.values).toEqual(expect.arrayContaining([20, 40]));
+  it('cria cliente e endereço numa escrita aninhada, com busca normalizada e autoria', async () => {
+    mock.prisma.customer.create.mockResolvedValue({ id: customerId });
+
+    await expect(repository.create(org, input, 'u1')).resolves.toBe(customerId);
+
+    const { address: _address, ...customer } = input;
+    expect(mock.prisma.customer.create).toHaveBeenCalledWith({
+      data: {
+        ...customer,
+        searchName: 'joao da silva',
+        birthDate: new Date('1990-05-01'),
+        organizationId: org,
+        createdBy: 'u1',
+        updatedBy: 'u1',
+        address: { create: { ...address, createdBy: 'u1', updatedBy: 'u1' } },
+      },
+      select: { id: true },
+    });
   });
 
-  it('procura também no CPF e no celular quando o termo só tem dígitos e pontuação', async () => {
-    await ctx.repository.list('org-test', '529.982', 0, 20);
-    const [select] = ctx.statements();
-    expect(select!.text).toContain('"customers"."cpf" ilike $');
-    expect(select!.text).toContain('"customers"."phone" ilike $');
-    expect(select!.values).toContain('%529982%');
-  });
-
-  it('cria cliente e endereço com a autoria na mesma transação', async () => {
-    await expect(ctx.repository.create('org-test', input, 'user-1')).resolves.toBe(customerId);
-    const texts = ctx.statements().map((statement) => statement.text);
-    expect(texts).toEqual([
-      'begin',
-      expect.stringMatching(/^insert into "customers"/),
-      expect.stringMatching(/^insert into "customer_addresses"/),
-      'commit',
-    ]);
-    const [, customer, addressInsert] = ctx.statements();
-    expect(customer!.values).toContain('org-test');
-    expect(customer!.values!.filter((value) => value === 'user-1')).toHaveLength(2);
-    expect(addressInsert!.values).toContain(customerId);
-  });
-
-  it('não grava endereço quando o cliente vem sem ele', async () => {
-    await ctx.repository.create('org-test', { ...input, address: null }, 'user-1');
-    expect(ctx.statements().map((statement) => statement.text)).not.toContainEqual(
-      expect.stringContaining('customer_addresses'),
-    );
+  it('não cria endereço quando o cliente vem sem ele', async () => {
+    mock.prisma.customer.create.mockResolvedValue({ id: customerId });
+    await repository.create(org, { ...input, address: null }, 'u1');
+    expect(mock.prisma.customer.create.mock.calls[0]![0].data.address).toBeUndefined();
   });
 
   it('edita o cliente e faz upsert do endereço, ou o remove quando vem nulo', async () => {
-    await expect(ctx.repository.update('org-test', customerId, input, 'user-1')).resolves.toBe(
-      customerId,
-    );
-    let [, update, upsert] = ctx.statements();
-    expect(update!.text).toMatch(/^update "customers" set .*"updated_by" = \$\d+/);
-    expect(update!.text.split(' where ')[0]).not.toContain('"created_by"');
-    expect(update!.text).toContain('"customers"."organization_id" =');
-    expect(upsert!.text).toMatch(/^insert into "customer_addresses"/);
-    expect(upsert!.text).toContain('on conflict ("customer_id") do update');
+    mock.prisma.customer.update.mockResolvedValue({ id: customerId });
 
-    ctx.query.mockClear();
-    await ctx.repository.update('org-test', customerId, { ...input, address: null }, 'user-1');
-    [, update, upsert] = ctx.statements();
-    expect(upsert!.text).toMatch(/^delete from "customer_addresses"/);
+    await expect(repository.update(org, customerId, input, 'u2')).resolves.toBe(customerId);
+    expect(mock.prisma.customer.update.mock.calls[0]![0].data.address).toEqual({
+      upsert: {
+        create: { ...address, createdBy: 'u2', updatedBy: 'u2' },
+        update: { ...address, updatedBy: 'u2' },
+      },
+    });
+    expect(mock.prisma.customerAddress.deleteMany).not.toHaveBeenCalled();
+
+    await repository.update(org, customerId, { ...input, address: null }, 'u2');
+    expect(mock.prisma.customerAddress.deleteMany).toHaveBeenCalledWith({
+      where: { customerId },
+    });
   });
 
   it('não toca no endereço quando o cliente não existe na empresa', async () => {
-    const empty = setup();
+    mock.prisma.customer.update.mockRejectedValue(prismaError('P2025'));
     await expect(
-      empty.repository.update('org-test', customerId, input, 'user-1'),
-    ).resolves.toBeUndefined();
-    expect(empty.statements().map((statement) => statement.text)).toEqual([
-      'begin',
-      expect.stringMatching(/^update "customers"/),
-      'commit',
-    ]);
+      repository.update(org, customerId, { ...input, address: null }, 'u1'),
+    ).resolves.toBeNull();
+    expect(mock.prisma.customerAddress.deleteMany).not.toHaveBeenCalled();
   });
 
   it('exclui logicamente, registrando quem excluiu', async () => {
-    await ctx.repository.softDelete('org-test', customerId, 'user-1');
-    const [statement] = ctx.statements();
-    expect(statement!.text).toMatch(/^update "customers" set .*"deleted_at" = .*"deleted_by" = /);
-    expect(statement!.values).toContain('user-1');
+    mock.prisma.customer.update.mockResolvedValue({ id: customerId });
+    await repository.softDelete(org, customerId, 'u1');
+    expect(mock.prisma.customer.update).toHaveBeenCalledWith({
+      where: { id: customerId, ...active },
+      data: { deletedAt: expect.any(Date), deletedBy: 'u1' },
+      select: { id: true },
+    });
   });
 });

@@ -1,0 +1,57 @@
+// Clientes da empresa. CPF, celular e CEP ficam só com dígitos; a formatação é
+// do frontend.
+
+/// Exclusão lógica, porque as futuras ordens de serviço vão referenciar o
+/// cliente: o CPF só é único entre os clientes não excluídos.
+/// CHECK na migração: `cpf` com 11 dígitos; `phone` com DDD + 9 + 8 dígitos.
+model Customer {
+  id             String    @id @default(uuid(7)) @db.Uuid
+  organizationId String    @map("organization_id")
+  /// Em maiúsculas, com acentos.
+  name           String
+  /// Nome sem acentos e em minúsculas, usado na busca. Gravado pela aplicação
+  /// (`normalizeSearch`) em toda criação e edição.
+  searchName     String    @map("search_name")
+  cpf            String
+  phone          String
+  email          String?
+  birthDate      DateTime? @map("birth_date") @db.Date
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  createdBy      String?   @map("created_by")
+  updatedBy      String?   @map("updated_by")
+  /// `deletedBy` é o id de quem excluiu, sem chave estrangeira (como a autoria).
+  deletedAt      DateTime? @map("deleted_at") @db.Timestamptz(6)
+  deletedBy      String?   @map("deleted_by")
+
+  organization Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  address      CustomerAddress?
+
+  @@unique([organizationId, cpf], where: { deletedAt: null })
+  @@map("customers")
+}
+
+/// Endereço do cliente (no máximo um), removido junto com ele.
+/// CHECK na migração: `zipCode` com 8 dígitos, `number` só com dígitos e `state` com 2 letras maiúsculas.
+model CustomerAddress {
+  id         String   @id @default(uuid(7)) @db.Uuid
+  customerId String   @unique @map("customer_id") @db.Uuid
+  zipCode    String   @map("zip_code")
+  street     String
+  /// Nulo quando o endereço não tem número (exibido como "S/N").
+  number     String?
+  complement String?
+  district   String
+  city       String
+  state      String
+  /// Reservado para o preenchimento pelo ViaCEP, que devolve o código do IBGE.
+  ibgeCode   String?  @map("ibge_code")
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt  DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  createdBy  String?  @map("created_by")
+  updatedBy  String?  @map("updated_by")
+
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  @@map("customer_addresses")
+}

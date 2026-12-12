@@ -1,0 +1,46 @@
+// Taxas de cartão: provedores e bandeiras de cada empresa.
+
+model TaxProvider {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  organizationId String   @map("organization_id")
+  name           String
+  logo           String?
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  createdBy      String?  @map("created_by")
+  updatedBy      String?  @map("updated_by")
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  brands       TaxBrand[]
+
+  @@unique([organizationId, name])
+  /// Alvo da chave estrangeira composta das bandeiras.
+  @@unique([organizationId, id])
+  @@map("tax_providers")
+}
+
+/// CHECK na migração: `rates` é um array com 1 a 32767 itens.
+model TaxBrand {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  organizationId String   @map("organization_id")
+  providerId     String   @map("provider_id") @db.Uuid
+  name           String
+  channel        String
+  displayOrder   Int      @default(100) @map("display_order") @db.SmallInt
+  logo           String?
+  /// Taxa por quantidade de parcelas: `{ installments, ratePercent }[]`, com o
+  /// percentual em string decimal exata ("3.94"). Validado com Zod no repositório.
+  rates          Json
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  createdBy      String?  @map("created_by")
+  updatedBy      String?  @map("updated_by")
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  /// Chave composta: a bandeira só aponta para um provedor da mesma empresa.
+  /// `NoAction` (verificada no fim da instrução) permite excluir a empresa em cascata.
+  provider     TaxProvider  @relation(fields: [organizationId, providerId], references: [organizationId, id], onDelete: NoAction)
+
+  @@unique([organizationId, id])
+  @@map("tax_brands")
+}

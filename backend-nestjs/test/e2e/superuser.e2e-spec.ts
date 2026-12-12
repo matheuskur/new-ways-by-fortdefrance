@@ -119,8 +119,12 @@ describe('Área do superusuário (HTTP)', () => {
         status === 'active' ? !user.deletedAt : status === 'deleted' ? !!user.deletedAt : true,
       );
       return {
-        users: rows.map((user) => ({ ...user, createdAt, deletedAt: user.deletedAt ?? null })),
-        memberships: [],
+        users: rows.map((user) => ({
+          ...user,
+          createdAt,
+          deletedAt: user.deletedAt ?? null,
+          members: [],
+        })),
         total: rows.length,
       };
     }),
@@ -148,7 +152,7 @@ describe('Área do superusuário (HTTP)', () => {
       target.deletedAt = new Date();
       if (wasSuperuser) target.role = 'user';
       actors.push(actorId);
-      audit.push({ ...entry, action: 'user.delete' });
+      audit.push({ ...entry, action: 'userDelete' });
       return { status: 'ok', wasSuperuser };
     }),
     restoreUser: vi.fn(async (userId: string, entry: { actor: string }) => {
@@ -156,7 +160,7 @@ describe('Área do superusuário (HTTP)', () => {
       if (!target) return 'not-found';
       if (!target.deletedAt) return 'not-deleted';
       target.deletedAt = null;
-      audit.push({ ...entry, action: 'user.restore' });
+      audit.push({ ...entry, action: 'userRestore' });
       return 'ok';
     }),
     deleteSessions: vi.fn(async (userId: string) => void sessionsDeleted.push(userId)),
@@ -395,11 +399,11 @@ describe('Área do superusuário (HTTP)', () => {
     expect(actors).toEqual(['root', 'root', 'root']);
     expect(organizations.find((row) => row.id === 'org-1')).toMatchObject({ updatedBy: 'root' });
     expect(audit.map((entry) => entry.action)).toEqual([
-      'organization.create',
-      'organization.update',
-      'member.add',
-      'member.role',
-      'member.remove',
+      'organizationCreate',
+      'organizationUpdate',
+      'memberAdd',
+      'memberRole',
+      'memberRemove',
     ]);
     expect(emails.memberRemoved).toHaveBeenCalledWith(
       expect.objectContaining({ id: 'ana' }),
@@ -483,7 +487,7 @@ describe('Área do superusuário (HTTP)', () => {
       .post('/superuser/users/ana/restore')
       .expect(409)
       .expect(({ body }) => expect(body.code).toBe('USER_NOT_DELETED'));
-    expect(audit.map((entry) => entry.action)).toEqual(['user.delete', 'user.restore']);
+    expect(audit.map((entry) => entry.action)).toEqual(['userDelete', 'userRestore']);
   });
 
   it('excluir superusuário revoga o papel, avisa os superusuários e não o devolve na restauração', async () => {

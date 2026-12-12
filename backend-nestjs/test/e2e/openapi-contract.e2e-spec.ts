@@ -4,7 +4,7 @@ import { Test } from '@nestjs/testing';
 import type { INestApplication } from '@nestjs/common';
 import type { OpenAPIObject } from '@nestjs/swagger';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { DatabaseService } from '../../src/shared/database/database.service.js';
+import { PrismaService } from '../../src/shared/database/prisma.service.js';
 import { StorageService } from '../../src/shared/storage/storage.service.js';
 import { createOpenApiDocument } from '../../src/shared/config/documentation.js';
 import { findUndeclaredResponses, serializeOpenApi } from '../fixtures/openapi.js';
@@ -27,7 +27,7 @@ describe('Contrato OpenAPI', () => {
     vi.stubEnv('BETTER_AUTH_SECRET', 'test-secret-with-at-least-32-characters');
     const { AppModule } = await import('../../src/app.module.js');
     const module = await Test.createTestingModule({ imports: [AppModule] })
-      .overrideProvider(DatabaseService)
+      .overrideProvider(PrismaService)
       .useValue({})
       .overrideProvider(StorageService)
       .useValue({})

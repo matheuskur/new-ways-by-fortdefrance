@@ -3,6 +3,7 @@ import { CardFeesRepository } from './card-fees.repository.js';
 import { catalogResponseSchema, taxBrandsSchema } from './dto/card-fees.dto.js';
 import { authorIds, toProviderResponse, toBrandResponse, toRates } from './card-fees.mapper.js';
 import type { AuthSession } from '../auth/auth.factory.js';
+import { isForeignKeyViolation, isUniqueViolation } from '../../shared/database/prisma-errors.js';
 import { OrganizationAccessService } from '../organization/organization-access.service.js';
 import type { ProviderInput, BrandInput } from './dto/card-fees.dto.js';
 
@@ -21,7 +22,7 @@ export class CardFeesService {
     return taxBrandsSchema.parse(
       rows.map((row) => ({
         id: row.id,
-        provider: { id: row.providerId, name: row.providerName, logo: row.providerLogo },
+        provider: row.provider,
         name: row.name,
         channel: row.channel,
         logo: row.logo,
@@ -92,7 +93,7 @@ export class CardFeesService {
       const result = await this.repository.removeProvider(organizationId, id);
       if (!result) throw new NotFoundException('Provedor não encontrado nesta empresa.');
     } catch (error) {
-      if (databaseErrorCode(error) === '23503') throw new ConflictException(providerHasBrands);
+      if (isForeignKeyViolation(error)) throw new ConflictException(providerHasBrands);
       throw error;
     }
   }
@@ -108,15 +109,10 @@ export class CardFeesService {
     try {
       return await operation();
     } catch (error) {
-      const code = databaseErrorCode(error);
-      if (code === '23505') throw new ConflictException('Nome de provedor já cadastrado.');
-      if (code === '23503') throw new NotFoundException('Provedor não encontrado nesta empresa.');
+      if (isUniqueViolation(error)) throw new ConflictException('Nome de provedor já cadastrado.');
+      if (isForeignKeyViolation(error))
+        throw new NotFoundException('Provedor não encontrado nesta empresa.');
       throw error;
     }
   }
-}
-
-function databaseErrorCode(error: unknown) {
-  const cause = error instanceof Error && error.cause ? error.cause : error;
-  return typeof cause === 'object' && cause !== null && 'code' in cause ? cause.code : undefined;
 }

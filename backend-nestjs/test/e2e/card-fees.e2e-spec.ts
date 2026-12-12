@@ -12,6 +12,7 @@ import type { AuthenticatedRequest } from '../../src/modules/auth/auth.guard.js'
 import { OrganizationAccessService } from '../../src/modules/organization/organization-access.service.js';
 import { OrganizationRepository } from '../../src/modules/organization/organization.repository.js';
 import { authSession } from '../fixtures/auth.js';
+import { prismaError } from '../prisma-error.js';
 
 const providerId = '019a1234-5678-7000-8000-123456789001';
 const brandId = '019a1234-5678-7000-8000-123456789002';
@@ -62,7 +63,7 @@ describe('Gerenciamento HTTP de taxas', () => {
     ),
     removeProvider: vi.fn(async (organizationId: string, id: string) => {
       if (organizationId !== 'org-test') return undefined;
-      if (id === brandId) throw new Error('db', { cause: { code: '23503' } });
+      if (id === brandId) throw prismaError('P2003');
       return id === providerId ? { id } : undefined;
     }),
     removeBrand: vi.fn(async (organizationId: string, id: string) =>
@@ -76,7 +77,7 @@ describe('Gerenciamento HTTP de taxas', () => {
     ),
     saveProvider: vi.fn(
       async (organizationId: string, data: typeof provider, _actor: string, id?: string) => {
-        if (data.name === 'Duplicado') throw new Error('db', { cause: { code: '23505' } });
+        if (data.name === 'Duplicado') throw prismaError('P2002');
         return organizationId === 'org-test'
           ? { ...audit, ...data, id: id ?? providerId }
           : undefined;

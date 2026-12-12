@@ -21,26 +21,19 @@ export class SuperuserUsersService {
   ) {}
 
   async list({ search, status, page }: UserListQuery) {
-    const { users, memberships, total } = await this.repository.listUsers(
-      search,
-      status,
-      page,
-      USERS_PAGE_SIZE,
-    );
+    const { users, total } = await this.repository.listUsers(search, status, page, USERS_PAGE_SIZE);
     return userListResponseSchema.parse({
-      users: users.map(({ role, createdAt, deletedAt, ...row }) => ({
+      users: users.map(({ role, createdAt, deletedAt, members, ...row }) => ({
         ...row,
         deletedAt: deletedAt?.toISOString() ?? null,
         // Indica o papel gravado; o selo mostra "pendente" quando falta confirmar o e-mail.
         isSuperuser: role === 'superuser',
         createdAt: createdAt.toISOString(),
-        memberships: memberships
-          .filter((membership) => membership.userId === row.id)
-          .map(({ organizationId, organizationName, role: memberRole }) => ({
-            organizationId,
-            organizationName,
-            role: memberRole,
-          })),
+        memberships: members.map(({ organization, role: memberRole }) => ({
+          organizationId: organization.id,
+          organizationName: organization.name,
+          role: memberRole,
+        })),
       })),
       total,
       page,

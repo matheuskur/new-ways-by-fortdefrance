@@ -1,55 +1,44 @@
-import { and, eq, isNull, sql } from 'drizzle-orm';
-import type { DatabaseService } from '../database.service.js';
-import { taxProviders, taxBrands } from '../schemas/taxes.schema.js';
+import type { PrismaService } from '../prisma.service.js';
+import { runSerializable } from '../transactions.js';
 import { initialTaxBrands, initialTaxProvider } from './card-fees.data.js';
 
-export async function seedCardFees(
-  database: DatabaseService,
-  organizationId: string,
-): Promise<number> {
-  return database.db.transaction(async (tx) => {
-    await tx
-      .insert(taxProviders)
-      .values({ ...initialTaxProvider, organizationId })
-      // Completa o logo de um provedor existente sem substituir um logo já cadastrado.
-      .onConflictDoUpdate({
-        target: [taxProviders.organizationId, taxProviders.name],
-        set: { logo: sql`excluded.logo` },
-        setWhere: isNull(taxProviders.logo),
+/**
+ * Cria o provedor e as bandeiras iniciais da empresa. Pode ser repetido: as
+ * bandeiras são reconhecidas pelo nome e as existentes ficam como estão.
+ * Devolve quantas bandeiras foram criadas.
+ */
+export function seedCardFees(prisma: PrismaService, organizationId: string): Promise<number> {
+  return runSerializable(prisma, async (tx) => {
+    const provider = await tx.taxProvider.upsert({
+      where: { organizationId_name: { organizationId, name: initialTaxProvider.name } },
+      create: { ...initialTaxProvider, organizationId },
+      update: {},
+      select: { id: true, logo: true },
+    });
+    // Completa o logo de um provedor existente sem substituir um logo já cadastrado.
+    if (provider.logo === null) {
+      await tx.taxProvider.update({
+        where: { id: provider.id },
+        data: { logo: initialTaxProvider.logo },
       });
-    // Serializa seeds concorrentes do mesmo provedor para não duplicar bandeiras.
-    const [provider] = await tx
-      .select({ id: taxProviders.id })
-      .from(taxProviders)
-      .where(
-        and(
-          eq(taxProviders.organizationId, organizationId),
-          eq(taxProviders.name, initialTaxProvider.name),
-        ),
-      )
-      .limit(1)
-      .for('update');
-    if (!provider) throw new Error('Provedor inicial de taxas não encontrado.');
+    }
 
-    // Bandeiras são reconhecidas pelo nome; as existentes são preservadas sem alterações.
-    const existing = await tx
-      .select({ name: taxBrands.name })
-      .from(taxBrands)
-      .where(
-        and(eq(taxBrands.organizationId, organizationId), eq(taxBrands.providerId, provider.id)),
-      );
+    const existing = await tx.taxBrand.findMany({
+      where: { organizationId, providerId: provider.id },
+      select: { name: true },
+    });
     const names = new Set(existing.map((brand) => brand.name));
     const missing = initialTaxBrands.filter((brand) => !names.has(brand.name));
     if (!missing.length) return 0;
 
-    await tx.insert(taxBrands).values(
-      missing.map(({ rates, ...values }) => ({
-        ...values,
+    await tx.taxBrand.createMany({
+      data: missing.map(({ rates, ...brand }) => ({
+        ...brand,
         organizationId,
         providerId: provider.id,
         rates: rates.map((ratePercent, index) => ({ installments: index + 1, ratePercent })),
       })),
-    );
+    });
     return missing.length;
   });
 }

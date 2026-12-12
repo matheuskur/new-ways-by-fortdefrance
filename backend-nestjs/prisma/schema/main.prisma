@@ -1,0 +1,24 @@
+// Schema do Prisma dividido por domínio: cada arquivo .prisma desta pasta
+// declara os modelos de um domínio. Tabelas e colunas mantêm os nomes do banco
+// (snake_case) com @@map e @map.
+//
+// CHECK constraints não são expressas no schema do Prisma 7: ficam nas
+// migrações e estão comentadas com /// nos modelos que as têm.
+
+generator client {
+  provider            = "prisma-client"
+  output              = "../../src/generated/prisma"
+  moduleFormat        = "esm"
+  importFileExtension = "js"
+  previewFeatures     = ["partialIndexes"]
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// Autoria: `createdBy` e `updatedBy` guardam o id do usuário que criou e do
+// último que alterou o registro. Não têm chave estrangeira, de propósito: o
+// registro sobrevive à exclusão da conta. O valor vem sempre da sessão
+// validada no backend, nunca do corpo da requisição. Nulo em ações de sistema
+// (seed e linha de comando), que ficam registradas na auditoria.
