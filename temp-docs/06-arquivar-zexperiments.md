@@ -4,7 +4,7 @@
 
 ## Problema
 
-`zexperiments/` (projetos antigos `backend-fastify` e `frontend-next-old`) é código morto na branch principal: aparece nas buscas, tem `AGENTS.md` próprio com regras diferentes e confunde agentes e pessoas sobre o que está em uso.
+`zexperiments/` (hoje só o projeto antigo `frontend-next-old`; o `backend-fastify` foi removido em 12/12/2026 e fica no histórico do Git, antes do commit que o remove) é código morto na branch principal: aparece nas buscas, tem `AGENTS.md` próprio com regras diferentes e confunde agentes e pessoas sobre o que está em uso.
 
 ## Tarefas
 
