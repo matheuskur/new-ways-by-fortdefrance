@@ -26,7 +26,7 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { AccountCell } from "@/features/superuser/components/account-cell"
-import { QueryState } from "@/features/superuser/components/query-state"
+import { QueryState } from "@/components/query-state"
 import { SearchField } from "@/features/superuser/components/search-field"
 import {
   useAdminUsers,

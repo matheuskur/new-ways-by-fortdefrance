@@ -17,7 +17,7 @@ import { Button } from "@/components/ui/button"
 import { IconButton } from "@/components/ui/icon-button"
 import { SectionCard } from "@/components/ui/section-card"
 import { AccountCell } from "@/features/superuser/components/account-cell"
-import { QueryState } from "@/features/superuser/components/query-state"
+import { QueryState } from "@/components/query-state"
 import {
   useRevokeSuperuser,
   useSuperusers,
