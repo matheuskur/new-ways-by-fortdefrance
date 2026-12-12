@@ -43,8 +43,8 @@ export function useCustomerForm(values?: CustomerFormData) {
 }
 
 /**
- * Campos do cliente em duas seções. Serve à aba Novo e ao modal: o botão de
- * envio fica fora, ligado pelo atributo `form`.
+ * Campos do cliente em duas seções, usados no modal de cadastro e edição. O
+ * botão de envio fica no rodapé do modal, ligado pelo atributo `form`.
  */
 export function CustomerForm({
   id,

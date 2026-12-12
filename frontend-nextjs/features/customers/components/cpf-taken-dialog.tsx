@@ -5,7 +5,7 @@ import { ConfirmDialog } from "@/components/confirm-dialog"
 
 /**
  * Aviso de CPF já cadastrado na empresa, com a opção de abrir o cliente
- * existente. Usado no modal e na aba Novo.
+ * existente.
  */
 export function CpfTakenDialog({
   owner,

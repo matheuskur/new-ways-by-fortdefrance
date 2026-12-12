@@ -11,7 +11,6 @@ Ideias registradas como "fora do escopo" nos planos, em TODOs do código e nos p
 - Vincular clientes a ordens de serviço e veículos.
 - Importar e exportar clientes em lote.
 - Restaurar clientes excluídos pela tela.
-- Escolher entre a aba **Novo** e o modal para cadastrar clientes e remover a outra opção.
 
 ## Ordens de serviço
 

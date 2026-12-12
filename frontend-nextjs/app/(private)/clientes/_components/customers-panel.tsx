@@ -240,6 +240,10 @@ export function CustomersPanel({
         customerId={editing?.customerId}
         scope={scope}
         canDelete={canDelete}
+        onSaved={(customer) => {
+          // Depois do cadastro, a busca mostra o cliente criado.
+          if (!editing?.customerId) navigate({ search: customer.cpf, page: 0 })
+        }}
         onOpenCustomer={(customerId) => setEditing({ customerId })}
         onClose={closeDialog}
         onClosed={() => setEditing(null)}
