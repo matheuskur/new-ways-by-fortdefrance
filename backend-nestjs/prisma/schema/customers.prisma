@@ -31,19 +31,26 @@ model Customer {
   @@map("customers")
 }
 
-/// Endereço do cliente (no máximo um), removido junto com ele.
-/// CHECK na migração: `zipCode` com 8 dígitos, `number` só com dígitos e `state` com 2 letras maiúsculas.
+/// Endereço do cliente (no máximo um), removido junto com ele. No Brasil
+/// (`country` nulo), CEP, bairro e UF são obrigatórios; no exterior, só o país.
+/// CHECK na migração: `number` só com dígitos e `customer_addresses_location_check`
+/// (no Brasil, `zipCode` com 8 dígitos, `state` com 2 letras maiúsculas e
+/// `district` preenchido; no exterior, `country` preenchido).
 model CustomerAddress {
   id         String   @id @default(uuid(7)) @db.Uuid
   customerId String   @unique @map("customer_id") @db.Uuid
-  zipCode    String   @map("zip_code")
+  /// CEP no Brasil; código postal livre e opcional no exterior.
+  zipCode    String?  @map("zip_code")
   street     String
   /// Nulo quando o endereço não tem número (exibido como "S/N").
   number     String?
   complement String?
-  district   String
+  district   String?
   city       String
-  state      String
+  /// UF no Brasil; estado ou província livre e opcional no exterior.
+  state      String?
+  /// País do endereço no exterior; nulo no Brasil.
+  country    String?
   /// Reservado para o preenchimento pelo ViaCEP, que devolve o código do IBGE.
   ibgeCode   String?  @map("ibge_code")
   createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)

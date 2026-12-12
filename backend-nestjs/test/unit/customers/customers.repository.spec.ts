@@ -18,6 +18,7 @@ const address = {
   district: 'Centro Histórico',
   city: 'Porto Alegre',
   state: 'RS' as const,
+  country: null,
 };
 const input: CustomerInput = {
   name: 'JOÃO DA SILVA',

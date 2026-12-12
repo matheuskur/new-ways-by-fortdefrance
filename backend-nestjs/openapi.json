@@ -1217,6 +1217,10 @@
                             "nullable": true,
                             "type": "string"
                           },
+                          "country": {
+                            "nullable": true,
+                            "type": "string"
+                          },
                           "cpf": {
                             "pattern": "^\\d{11}$",
                             "type": "string"
@@ -1238,35 +1242,6 @@
                             "type": "string"
                           },
                           "state": {
-                            "enum": [
-                              "AC",
-                              "AL",
-                              "AM",
-                              "AP",
-                              "BA",
-                              "CE",
-                              "DF",
-                              "ES",
-                              "GO",
-                              "MA",
-                              "MG",
-                              "MS",
-                              "MT",
-                              "PA",
-                              "PB",
-                              "PE",
-                              "PI",
-                              "PR",
-                              "RJ",
-                              "RN",
-                              "RO",
-                              "RR",
-                              "RS",
-                              "SC",
-                              "SE",
-                              "SP",
-                              "TO"
-                            ],
                             "nullable": true,
                             "type": "string"
                           }
@@ -1278,7 +1253,8 @@
                           "phone",
                           "email",
                           "city",
-                          "state"
+                          "state",
+                          "country"
                         ],
                         "type": "object"
                       },
@@ -1346,9 +1322,14 @@
                         "nullable": true,
                         "type": "string"
                       },
+                      "country": {
+                        "maxLength": 80,
+                        "nullable": true,
+                        "type": "string"
+                      },
                       "district": {
                         "maxLength": 120,
-                        "minLength": 1,
+                        "nullable": true,
                         "type": "string"
                       },
                       "number": {
@@ -1357,35 +1338,8 @@
                         "type": "string"
                       },
                       "state": {
-                        "enum": [
-                          "AC",
-                          "AL",
-                          "AM",
-                          "AP",
-                          "BA",
-                          "CE",
-                          "DF",
-                          "ES",
-                          "GO",
-                          "MA",
-                          "MG",
-                          "MS",
-                          "MT",
-                          "PA",
-                          "PB",
-                          "PE",
-                          "PI",
-                          "PR",
-                          "RJ",
-                          "RN",
-                          "RO",
-                          "RR",
-                          "RS",
-                          "SC",
-                          "SE",
-                          "SP",
-                          "TO"
-                        ],
+                        "maxLength": 120,
+                        "nullable": true,
                         "type": "string"
                       },
                       "street": {
@@ -1394,19 +1348,16 @@
                         "type": "string"
                       },
                       "zipCode": {
-                        "maxLength": 40,
-                        "pattern": "^[\\d\\s.\\-()/]*$",
+                        "maxLength": 20,
+                        "nullable": true,
                         "type": "string"
                       }
                     },
                     "required": [
-                      "zipCode",
                       "street",
                       "number",
                       "complement",
-                      "district",
-                      "city",
-                      "state"
+                      "city"
                     ],
                     "type": "object"
                   },
@@ -1468,7 +1419,12 @@
                           "nullable": true,
                           "type": "string"
                         },
+                        "country": {
+                          "nullable": true,
+                          "type": "string"
+                        },
                         "district": {
+                          "nullable": true,
                           "type": "string"
                         },
                         "number": {
@@ -1476,42 +1432,14 @@
                           "type": "string"
                         },
                         "state": {
-                          "enum": [
-                            "AC",
-                            "AL",
-                            "AM",
-                            "AP",
-                            "BA",
-                            "CE",
-                            "DF",
-                            "ES",
-                            "GO",
-                            "MA",
-                            "MG",
-                            "MS",
-                            "MT",
-                            "PA",
-                            "PB",
-                            "PE",
-                            "PI",
-                            "PR",
-                            "RJ",
-                            "RN",
-                            "RO",
-                            "RR",
-                            "RS",
-                            "SC",
-                            "SE",
-                            "SP",
-                            "TO"
-                          ],
+                          "nullable": true,
                           "type": "string"
                         },
                         "street": {
                           "type": "string"
                         },
                         "zipCode": {
-                          "pattern": "^\\d{8}$",
+                          "nullable": true,
                           "type": "string"
                         }
                       },
@@ -1522,7 +1450,8 @@
                         "complement",
                         "district",
                         "city",
-                        "state"
+                        "state",
+                        "country"
                       ],
                       "type": "object"
                     },
@@ -1694,7 +1623,12 @@
                           "nullable": true,
                           "type": "string"
                         },
+                        "country": {
+                          "nullable": true,
+                          "type": "string"
+                        },
                         "district": {
+                          "nullable": true,
                           "type": "string"
                         },
                         "number": {
@@ -1702,42 +1636,14 @@
                           "type": "string"
                         },
                         "state": {
-                          "enum": [
-                            "AC",
-                            "AL",
-                            "AM",
-                            "AP",
-                            "BA",
-                            "CE",
-                            "DF",
-                            "ES",
-                            "GO",
-                            "MA",
-                            "MG",
-                            "MS",
-                            "MT",
-                            "PA",
-                            "PB",
-                            "PE",
-                            "PI",
-                            "PR",
-                            "RJ",
-                            "RN",
-                            "RO",
-                            "RR",
-                            "RS",
-                            "SC",
-                            "SE",
-                            "SP",
-                            "TO"
-                          ],
+                          "nullable": true,
                           "type": "string"
                         },
                         "street": {
                           "type": "string"
                         },
                         "zipCode": {
-                          "pattern": "^\\d{8}$",
+                          "nullable": true,
                           "type": "string"
                         }
                       },
@@ -1748,7 +1654,8 @@
                         "complement",
                         "district",
                         "city",
-                        "state"
+                        "state",
+                        "country"
                       ],
                       "type": "object"
                     },
@@ -1889,9 +1796,14 @@
                         "nullable": true,
                         "type": "string"
                       },
+                      "country": {
+                        "maxLength": 80,
+                        "nullable": true,
+                        "type": "string"
+                      },
                       "district": {
                         "maxLength": 120,
-                        "minLength": 1,
+                        "nullable": true,
                         "type": "string"
                       },
                       "number": {
@@ -1900,35 +1812,8 @@
                         "type": "string"
                       },
                       "state": {
-                        "enum": [
-                          "AC",
-                          "AL",
-                          "AM",
-                          "AP",
-                          "BA",
-                          "CE",
-                          "DF",
-                          "ES",
-                          "GO",
-                          "MA",
-                          "MG",
-                          "MS",
-                          "MT",
-                          "PA",
-                          "PB",
-                          "PE",
-                          "PI",
-                          "PR",
-                          "RJ",
-                          "RN",
-                          "RO",
-                          "RR",
-                          "RS",
-                          "SC",
-                          "SE",
-                          "SP",
-                          "TO"
-                        ],
+                        "maxLength": 120,
+                        "nullable": true,
                         "type": "string"
                       },
                       "street": {
@@ -1937,19 +1822,16 @@
                         "type": "string"
                       },
                       "zipCode": {
-                        "maxLength": 40,
-                        "pattern": "^[\\d\\s.\\-()/]*$",
+                        "maxLength": 20,
+                        "nullable": true,
                         "type": "string"
                       }
                     },
                     "required": [
-                      "zipCode",
                       "street",
                       "number",
                       "complement",
-                      "district",
-                      "city",
-                      "state"
+                      "city"
                     ],
                     "type": "object"
                   },
@@ -2011,7 +1893,12 @@
                           "nullable": true,
                           "type": "string"
                         },
+                        "country": {
+                          "nullable": true,
+                          "type": "string"
+                        },
                         "district": {
+                          "nullable": true,
                           "type": "string"
                         },
                         "number": {
@@ -2019,42 +1906,14 @@
                           "type": "string"
                         },
                         "state": {
-                          "enum": [
-                            "AC",
-                            "AL",
-                            "AM",
-                            "AP",
-                            "BA",
-                            "CE",
-                            "DF",
-                            "ES",
-                            "GO",
-                            "MA",
-                            "MG",
-                            "MS",
-                            "MT",
-                            "PA",
-                            "PB",
-                            "PE",
-                            "PI",
-                            "PR",
-                            "RJ",
-                            "RN",
-                            "RO",
-                            "RR",
-                            "RS",
-                            "SC",
-                            "SE",
-                            "SP",
-                            "TO"
-                          ],
+                          "nullable": true,
                           "type": "string"
                         },
                         "street": {
                           "type": "string"
                         },
                         "zipCode": {
-                          "pattern": "^\\d{8}$",
+                          "nullable": true,
                           "type": "string"
                         }
                       },
@@ -2065,7 +1924,8 @@
                         "complement",
                         "district",
                         "city",
-                        "state"
+                        "state",
+                        "country"
                       ],
                       "type": "object"
                     },

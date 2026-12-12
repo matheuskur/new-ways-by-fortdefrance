@@ -45,8 +45,46 @@ describe('customerInputSchema', () => {
         district: 'Centro Histórico',
         city: 'Porto Alegre',
         state: 'RS',
+        country: null,
       },
     });
+  });
+
+  it('exige CEP, bairro e UF no Brasil, mesmo com o país nulo explícito', () => {
+    expect(
+      issues({
+        ...input,
+        address: { ...address, country: null, zipCode: null, district: null, state: null },
+      }),
+    ).toEqual(['address.zipCode', 'address.district', 'address.state']);
+    expect(issues({ ...input, address: { ...address, zipCode: '9001O-000' } })).toEqual([
+      'address.zipCode',
+    ]);
+  });
+
+  it('aceita endereço no exterior com país e código postal, bairro e estado livres ou vazios', () => {
+    const foreign = {
+      street: 'Rua Augusta',
+      number: '100',
+      complement: null,
+      city: ' Lisboa ',
+      country: ' Portugal ',
+      zipCode: '1100-053',
+    };
+    expect(customerInputSchema.parse({ ...input, address: foreign }).address).toEqual({
+      ...foreign,
+      city: 'Lisboa',
+      country: 'Portugal',
+      district: null,
+      state: null,
+    });
+    expect(
+      customerInputSchema.parse({
+        ...input,
+        address: { ...foreign, zipCode: 'SW1A 1AA', district: 'Baixa', state: 'Lisboa' },
+      }).address,
+    ).toMatchObject({ zipCode: 'SW1A 1AA', district: 'Baixa', state: 'Lisboa' });
+    expect(issues({ ...input, address: { ...foreign, city: '' } })).toEqual(['address.city']);
   });
 
   it('aceita cliente sem e-mail, data de nascimento e endereço', () => {

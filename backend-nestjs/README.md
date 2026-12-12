@@ -204,7 +204,7 @@ Percentuais são strings com duas casas, de `0.00` a `99.99`. Não envie `organi
 
 ## Clientes
 
-Cadastro por empresa: `customers` (nome, CPF, celular, e-mail e data de nascimento opcionais) e `customer_addresses` (no máximo um endereço por cliente, removido junto com ele). Qualquer membro busca, cadastra e edita; só owner/admin excluem.
+Cadastro por empresa: `customers` (nome, CPF, celular, e-mail e data de nascimento opcionais) e `customer_addresses` (no máximo um endereço por cliente, removido junto com ele; no Brasil ou no exterior). Qualquer membro busca, cadastra e edita; só owner/admin excluem.
 
 | Método | Rota             | Uso                                                                   |
 | ------ | ---------------- | --------------------------------------------------------------------- |
@@ -215,7 +215,8 @@ Cadastro por empresa: `customers` (nome, CPF, celular, e-mail e data de nascimen
 | DELETE | `/customers/:id` | Exclusão lógica (204), só owner/admin                                 |
 
 - **Normalização:** o DTO grava o nome em maiúsculas (`pt-BR`, com acentos) e CPF, celular e CEP só com dígitos, aceitando a entrada com máscara. O banco confirma o formato com `check`.
-- **Validação:** CPF pelos dígitos verificadores (`src/shared/validation/cpf.ts`, sem sequências repetidas); só celular brasileiro com DDD válido e 9 na frente; UF da lista das 27; data de nascimento entre 1900 e hoje no fuso de São Paulo. O e-mail é opcional e pode repetir. O endereço vem completo ou nulo, e `number: null` indica "sem número".
+- **Validação:** CPF pelos dígitos verificadores (`src/shared/validation/cpf.ts`, sem sequências repetidas); só celular brasileiro com DDD válido e 9 na frente; UF da lista das 27; data de nascimento entre 1900 e hoje no fuso de São Paulo. O e-mail é opcional e pode repetir. O endereço vem completo ou nulo (não informado), e `number: null` indica "sem número".
+- **Endereço no exterior:** `country` preenchido indica endereço fora do Brasil; aí código postal (texto livre), bairro e estado/província são opcionais. Com `country` nulo ou ausente, CEP, bairro e UF são obrigatórios. A CHECK `customer_addresses_location_check` garante as duas regras no banco.
 - **CPF único por empresa** entre os clientes não excluídos (índice parcial). A repetição, inclusive em corrida, devolve `409` com `code: 'CUSTOMER_CPF_TAKEN'` e o `customerId` existente.
 - **Busca por "contém":** ignora acentos e caixa. O nome é procurado em `search_name` (nome sem acentos e em minúsculas, gravado pela aplicação junto com o nome) e o e-mail com `contains` sem diferenciar caixa. Um termo só com dígitos e pontuação também procura no CPF e no celular. `%`, `_` e `\` valem como texto.
 - **Exclusão lógica** (`deleted_at`/`deleted_by`): as futuras ordens de serviço vão referenciar o cliente. O excluído some das rotas, e o CPF fica livre para novo cadastro.

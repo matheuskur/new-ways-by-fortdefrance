@@ -54,17 +54,29 @@ describe('CHECK constraints', () => {
     expect(error.message).not.toContain('JOÃO');
   });
 
-  it('recusam CEP, número e UF fora do formato no endereço', async () => {
+  it('recusam CEP, bairro, número, UF e país fora das regras do endereço', async () => {
     const { id: customerId } = await prisma.customer.create({ data: customer() });
     for (const [field, value, constraint] of [
-      ['zipCode', '90010-000', 'customer_addresses_zip_code_check'],
+      ['zipCode', '90010-000', 'customer_addresses_location_check'],
+      ['zipCode', null, 'customer_addresses_location_check'],
+      ['district', null, 'customer_addresses_location_check'],
       ['number', '100A', 'customer_addresses_number_check'],
-      ['state', 'rs', 'customer_addresses_state_check'],
+      ['state', 'rs', 'customer_addresses_location_check'],
+      ['country', ' ', 'customer_addresses_location_check'],
     ] as const) {
       await expect(
         prisma.customerAddress.create({ data: { ...address, customerId, [field]: value } }),
       ).rejects.toThrow(new RegExp(constraint));
     }
+  });
+
+  it('aceitam endereço no exterior só com país, rua e cidade', async () => {
+    const { id: customerId } = await prisma.customer.create({ data: customer() });
+    await expect(
+      prisma.customerAddress.create({
+        data: { customerId, street: 'Rua Augusta', city: 'Lisboa', country: 'Portugal' },
+      }),
+    ).resolves.toMatchObject({ zipCode: null, district: null, state: null });
   });
 
   it('exigem tipo e tamanho positivo nas imagens prontas', async () => {

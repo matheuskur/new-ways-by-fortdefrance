@@ -34,7 +34,7 @@ const body = {
     state: 'RS',
   },
 };
-const address = { ...body.address, zipCode: '90010000' };
+const address = { ...body.address, zipCode: '90010000', country: null };
 const stored = {
   id: customerId,
   name: 'JOÃO DA SILVA',
@@ -73,6 +73,7 @@ describe('Clientes HTTP', () => {
                 email: null,
                 city: 'Porto Alegre',
                 state: 'RS',
+                country: null,
               },
             ],
             total: 1,
@@ -178,6 +179,7 @@ describe('Clientes HTTP', () => {
           email: null,
           city: 'Porto Alegre',
           state: 'RS',
+          country: null,
         },
       ],
       total: 1,
@@ -251,6 +253,40 @@ describe('Clientes HTTP', () => {
       .set('x-test-user', 'member')
       .send({ ...body, createdBy: 'outro' })
       .expect(400);
+    expect(repository.create).not.toHaveBeenCalled();
+  });
+
+  it('cadastra endereço no exterior e exige CEP, bairro e UF no Brasil', async () => {
+    const foreign = {
+      zipCode: '',
+      street: 'Rua Augusta',
+      number: '100',
+      complement: null,
+      district: '',
+      city: 'Lisboa',
+      state: '',
+      country: 'Portugal',
+    };
+    await http()
+      .post('/customers')
+      .set('x-test-user', 'member')
+      .send({ ...body, address: foreign })
+      .expect(201);
+    expect(repository.create).toHaveBeenLastCalledWith(
+      'org-test',
+      expect.objectContaining({
+        address: { ...foreign, zipCode: null, district: null, state: null },
+      }),
+      'member',
+    );
+
+    repository.create.mockClear();
+    const res = await http()
+      .post('/customers')
+      .set('x-test-user', 'member')
+      .send({ ...body, address: { ...foreign, country: null } })
+      .expect(400);
+    expect(JSON.stringify(res.body)).toContain('CEP inválido.');
     expect(repository.create).not.toHaveBeenCalled();
   });
 

@@ -49,6 +49,7 @@ const details = {
       district: true,
       city: true,
       state: true,
+      country: true,
     },
   },
 } satisfies Prisma.CustomerSelect;
@@ -79,7 +80,7 @@ export class CustomersRepository {
     const [customers, total] = await this.prisma.$transaction([
       this.prisma.customer.findMany({
         where,
-        select: { ...summary, address: { select: { city: true, state: true } } },
+        select: { ...summary, address: { select: { city: true, state: true, country: true } } },
         orderBy: [{ name: 'asc' }, { id: 'asc' }],
         skip: page * pageSize,
         take: pageSize,
@@ -90,6 +91,7 @@ export class CustomersRepository {
       ...customer,
       city: address?.city ?? null,
       state: address?.state ?? null,
+      country: address?.country ?? null,
     }));
     return { rows, total };
   }

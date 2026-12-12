@@ -39,20 +39,48 @@ function todayInBrazil() {
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());
 }
 
-export const customerAddressInputSchema = z.strictObject({
-  zipCode: maskedDigits('CEP inválido.').pipe(z.string().regex(/^\d{8}$/, 'CEP inválido.')),
-  street: line(200),
-  /** Só dígitos; `null` quando o endereço não tem número ("S/N"). */
-  number: z
-    .string()
-    .trim()
-    .regex(/^\d{1,10}$/, 'Informe o número só com dígitos.')
-    .nullable(),
-  complement: optionalLine(200),
-  district: line(120),
-  city: line(120),
-  state: z.enum(BRAZILIAN_STATES, 'UF inválida.'),
-});
+type BrazilianState = (typeof BRAZILIAN_STATES)[number];
+
+const isBrazilianState = (value: string | null): value is BrazilianState =>
+  (BRAZILIAN_STATES as readonly (string | null)[]).includes(value);
+
+/**
+ * Endereço no Brasil (`country` nulo ou ausente), com CEP, bairro e UF
+ * obrigatórios, ou no exterior, com país e código postal, bairro e estado
+ * opcionais e livres. Um objeto só, e não uma união, para os erros apontarem o
+ * campo (`address.zipCode`), e não o endereço inteiro.
+ */
+export const customerAddressInputSchema = z
+  .strictObject({
+    /** CEP com ou sem máscara no Brasil; código postal livre no exterior. */
+    zipCode: optionalLine(20).default(null),
+    street: line(200),
+    /** Só dígitos; `null` quando o endereço não tem número ("S/N"). */
+    number: z
+      .string()
+      .trim()
+      .regex(/^\d{1,10}$/, 'Informe o número só com dígitos.')
+      .nullable(),
+    complement: optionalLine(200),
+    district: optionalLine(120).default(null),
+    city: line(120),
+    /** UF no Brasil; estado ou província livre no exterior. */
+    state: optionalLine(120).default(null),
+    /** País do endereço no exterior; nulo ou ausente no Brasil. */
+    country: optionalLine(80).default(null),
+  })
+  .transform((address, context) => {
+    if (address.country) return address;
+    const { zipCode, district, state } = address;
+    const digits = zipCode && /^[\d\s.-]*$/.test(zipCode) ? onlyDigits(zipCode) : '';
+    if (digits.length !== 8)
+      context.addIssue({ code: 'custom', path: ['zipCode'], message: 'CEP inválido.' });
+    if (!district)
+      context.addIssue({ code: 'custom', path: ['district'], message: 'Informe o bairro.' });
+    if (!isBrazilianState(state))
+      context.addIssue({ code: 'custom', path: ['state'], message: 'UF inválida.' });
+    return { ...address, zipCode: digits };
+  });
 
 export const customerInputSchema = z.strictObject({
   /** Gravado em maiúsculas, com acentos, e espaços normalizados. */
@@ -92,14 +120,16 @@ export const customerIdParamsSchema = z.strictObject({ id: z.uuidv7() });
 // Autor do registro: nulo em ações de sistema e quando a conta não existe mais.
 const authorSchema = z.object({ id: z.string(), name: z.string() }).nullable();
 
+/** Endereço salvo. `country` nulo indica o Brasil, com CEP, bairro e UF preenchidos. */
 export const customerAddressSchema = z.object({
-  zipCode: z.string().regex(/^\d{8}$/),
+  zipCode: z.string().nullable(),
   street: z.string(),
   number: z.string().nullable(),
   complement: z.string().nullable(),
-  district: z.string(),
+  district: z.string().nullable(),
   city: z.string(),
-  state: z.enum(BRAZILIAN_STATES),
+  state: z.string().nullable(),
+  country: z.string().nullable(),
 });
 
 export const customerSummarySchema = z.object({
@@ -108,9 +138,10 @@ export const customerSummarySchema = z.object({
   cpf: z.string().regex(/^\d{11}$/),
   phone: z.string().regex(/^\d{11}$/),
   email: z.string().nullable(),
-  /** Cidade e UF do endereço, para a tabela; nulos sem endereço. */
+  /** Cidade, UF (ou estado no exterior) e país do endereço, para a tabela; nulos sem endereço. */
   city: z.string().nullable(),
-  state: z.enum(BRAZILIAN_STATES).nullable(),
+  state: z.string().nullable(),
+  country: z.string().nullable(),
 });
 
 export const customerListResponseSchema = z.object({
@@ -121,7 +152,7 @@ export const customerListResponseSchema = z.object({
 });
 
 export const customerResponseSchema = customerSummarySchema
-  .omit({ city: true, state: true })
+  .omit({ city: true, state: true, country: true })
   .extend({
     birthDate: z.iso.date().nullable(),
     address: customerAddressSchema.nullable(),
