@@ -90,7 +90,7 @@ export function CustomersPanel({
         id: "cpf",
         header: "CPF",
         cell: ({ row: { original } }) => (
-          <span className="whitespace-nowrap tabular-nums">
+          <span className="whitespace-nowrap">
             {formatCpf(original.cpf)}
           </span>
         ),
@@ -99,7 +99,7 @@ export function CustomersPanel({
         id: "phone",
         header: "Celular",
         cell: ({ row: { original } }) => (
-          <span className="whitespace-nowrap tabular-nums">
+          <span className="whitespace-nowrap">
             {formatPhone(original.phone)}
           </span>
         ),
