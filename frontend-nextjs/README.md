@@ -41,6 +41,8 @@ Os schemas Zod que validam respostas das rotas Nest são ligados ao contrato com
 | `/convite/[id]`               | Destinatário entra ou cria conta com o e-mail convidado e aceita ou recusa o convite          |
 | `/empresas`                   | Lista as empresas do usuário e seleciona a ativa                                              |
 | `/`                           | Início da área privada                                                                        |
+| `/clientes`                   | Busca de clientes da empresa ativa (`?busca=&pagina=`), com edição e exclusão em modal        |
+| `/clientes/novo`              | Cadastro de cliente; ao salvar, volta para a busca filtrada pelo CPF                          |
 | `/taxas`                      | Calculadora de taxas de cartão da empresa ativa                                               |
 | `/codigo-radio`               | Código de desbloqueio de rádios e multimídias Renault pelo pré-código; não depende da empresa |
 | `/configuracoes/taxas`        | Provedores e bandeiras de taxas da empresa ativa (owner/admin editam)                         |
@@ -49,6 +51,8 @@ Os schemas Zod que validam respostas das rotas Nest são ligados ao contrato com
 | `/superusuario/empresas/[id]` | Dados cadastrais e equipe da empresa: adicionar, alterar cargo e remover membros              |
 | `/superusuario/usuarios`      | Contas com dados restritos e vínculos; filtro de situação, exclusão lógica e restauração      |
 | `/superusuario/superusuarios` | Superusuários, última concessão e destaque para concessões sem registro                       |
+
+Clientes (`features/customers`): o formulário `CustomerForm` serve à aba **Novo** e ao modal **Novo cliente** da tela Buscar; as duas entradas convivem até a escolha de uma delas. A busca dispara pela lupa ou pelo Enter, sem debounce, e fica na URL pela History API, sem nova renderização no servidor; `?cliente=<id>` abre o modal do cliente. CPF, celular e CEP usam máscara na tela (`lib/masks.ts`) e vão só com dígitos à API; o CPF é validado ao sair do campo (`lib/documents.ts`, com os mesmos casos de teste do backend). Em `CUSTOMER_CPF_TAKEN`, um aviso oferece abrir o cliente existente. Só owner/admin veem a ação de excluir.
 
 As configurações do usuário e da empresa (dados, membros, cargos, convites e remoção de membros) são modais abertos pelo shell, em `features/user` e `features/organization`.
 

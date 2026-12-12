@@ -12,6 +12,7 @@ import {
   Settings,
   UserRoundCog,
   UserRound,
+  Users,
   X,
 } from "lucide-react"
 import type { AuthSession } from "@/lib/session"
@@ -51,6 +52,7 @@ import {
 
 const navigation = [
   { href: "/", label: "Início", icon: House },
+  { href: "/clientes", label: "Clientes", icon: Users },
   { href: "/taxas", label: "Calculadora de Taxas", icon: Calculator },
   { href: "/codigo-radio", label: "Código Rádio Renault", icon: CarRadio },
 ]

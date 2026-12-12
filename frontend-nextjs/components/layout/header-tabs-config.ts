@@ -31,8 +31,29 @@ const settingsTabs: HeaderTabsConfig = {
   ],
 }
 
+const customersTabs: HeaderTabsConfig = {
+  pathname: "/clientes",
+  label: "Clientes",
+  items: [
+    {
+      value: "search",
+      label: "Buscar",
+      href: "/clientes",
+      id: "customers-search-tab",
+      panelId: "customers-search-panel",
+    },
+    {
+      value: "new",
+      label: "Novo",
+      href: "/clientes/novo",
+      id: "customers-new-tab",
+      panelId: "customers-new-panel",
+    },
+  ],
+}
+
 // Seções do shell que exibem abas no cabeçalho de navegação.
-const sections: HeaderTabsConfig[] = [settingsTabs]
+const sections: HeaderTabsConfig[] = [settingsTabs, customersTabs]
 
 export function resolveHeaderTabs(pathname: string) {
   return sections.find(
