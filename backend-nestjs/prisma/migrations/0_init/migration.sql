@@ -1,328 +1,360 @@
--- Linha de base do Prisma: o schema exato deixado pelas migrações do Drizzle
--- (0000 a 0016), gerado com pg_dump --schema-only. Em bancos que já estavam
--- nesse estado, esta migração é registrada sem rodar:
---   pnpm exec prisma migrate resolve --applied 0_init
+-- Linha de base do banco: junta as migrações 0_init (banco deixado pelo Drizzle),
+-- 1_prisma_native e 2_foreign_address. Gerada com
+-- `prisma migrate diff --from-empty --to-schema prisma/schema --script`, mais as
+-- CHECK no fim, que o schema do Prisma não expressa (estão comentadas nos modelos).
+-- Não usa uuidv7(): os IDs são gerados pelo Prisma Client (@default(uuid(7))).
 
-CREATE EXTENSION IF NOT EXISTS unaccent WITH SCHEMA public;
+-- CreateSchema
+CREATE SCHEMA IF NOT EXISTS "public";
 
-CREATE TYPE public.image_status AS ENUM (
-    'pending',
-    'ready'
+-- CreateEnum
+CREATE TYPE "user_role" AS ENUM ('user', 'superuser');
+
+-- CreateEnum
+CREATE TYPE "image_status" AS ENUM ('pending', 'ready');
+
+-- CreateEnum
+CREATE TYPE "superuser_audit_action" AS ENUM ('organization.create', 'organization.update', 'member.add', 'member.role', 'member.remove', 'superuser.grant', 'superuser.revoke', 'user.delete', 'user.restore');
+
+-- CreateTable
+CREATE TABLE "user" (
+    "id" TEXT NOT NULL,
+    "name" TEXT NOT NULL,
+    "email" TEXT NOT NULL,
+    "email_verified" BOOLEAN NOT NULL DEFAULT false,
+    "image" TEXT,
+    "role" "user_role" NOT NULL DEFAULT 'user',
+    "created_at" TIMESTAMP(6) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updated_at" TIMESTAMP(6) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "deleted_at" TIMESTAMPTZ(6),
+    "deleted_by" TEXT,
+
+    CONSTRAINT "user_pkey" PRIMARY KEY ("id")
 );
 
-CREATE TABLE public.account (
-    id text NOT NULL,
-    account_id text NOT NULL,
-    provider_id text NOT NULL,
-    user_id text NOT NULL,
-    access_token text,
-    refresh_token text,
-    id_token text,
-    access_token_expires_at timestamp without time zone,
-    refresh_token_expires_at timestamp without time zone,
-    scope text,
-    password text,
-    created_at timestamp without time zone DEFAULT now() NOT NULL,
-    updated_at timestamp without time zone NOT NULL
+-- CreateTable
+CREATE TABLE "session" (
+    "id" TEXT NOT NULL,
+    "expires_at" TIMESTAMP(6) NOT NULL,
+    "token" TEXT NOT NULL,
+    "created_at" TIMESTAMP(6) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updated_at" TIMESTAMP(6) NOT NULL,
+    "ip_address" TEXT,
+    "user_agent" TEXT,
+    "user_id" TEXT NOT NULL,
+    "active_organization_id" TEXT,
+
+    CONSTRAINT "session_pkey" PRIMARY KEY ("id")
 );
 
-CREATE TABLE public.customer_addresses (
-    id uuid DEFAULT uuidv7() NOT NULL,
-    customer_id uuid NOT NULL,
-    zip_code text NOT NULL,
-    street text NOT NULL,
-    number text,
-    complement text,
-    district text NOT NULL,
-    city text NOT NULL,
-    state text NOT NULL,
-    ibge_code text,
-    created_at timestamp with time zone DEFAULT now() NOT NULL,
-    updated_at timestamp with time zone DEFAULT now() NOT NULL,
-    created_by text,
-    updated_by text,
-    CONSTRAINT customer_addresses_number_check CHECK ((number ~ '^\d+$'::text)),
-    CONSTRAINT customer_addresses_state_check CHECK ((state ~ '^[A-Z]{2}$'::text)),
-    CONSTRAINT customer_addresses_zip_code_check CHECK ((zip_code ~ '^\d{8}$'::text))
+-- CreateTable
+CREATE TABLE "account" (
+    "id" TEXT NOT NULL,
+    "account_id" TEXT NOT NULL,
+    "provider_id" TEXT NOT NULL,
+    "user_id" TEXT NOT NULL,
+    "access_token" TEXT,
+    "refresh_token" TEXT,
+    "id_token" TEXT,
+    "access_token_expires_at" TIMESTAMP(6),
+    "refresh_token_expires_at" TIMESTAMP(6),
+    "scope" TEXT,
+    "password" TEXT,
+    "created_at" TIMESTAMP(6) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updated_at" TIMESTAMP(6) NOT NULL,
+
+    CONSTRAINT "account_pkey" PRIMARY KEY ("id")
 );
 
-CREATE TABLE public.customers (
-    id uuid DEFAULT uuidv7() NOT NULL,
-    organization_id text NOT NULL,
-    name text NOT NULL,
-    cpf text NOT NULL,
-    phone text NOT NULL,
-    email text,
-    birth_date date,
-    created_at timestamp with time zone DEFAULT now() NOT NULL,
-    updated_at timestamp with time zone DEFAULT now() NOT NULL,
-    created_by text,
-    updated_by text,
-    deleted_at timestamp with time zone,
-    deleted_by text,
-    CONSTRAINT customers_cpf_check CHECK ((cpf ~ '^\d{11}$'::text)),
-    CONSTRAINT customers_phone_check CHECK ((phone ~ '^\d{2}9\d{8}$'::text))
+-- CreateTable
+CREATE TABLE "verification" (
+    "id" TEXT NOT NULL,
+    "identifier" TEXT NOT NULL,
+    "value" TEXT NOT NULL,
+    "expires_at" TIMESTAMP(6) NOT NULL,
+    "created_at" TIMESTAMP(6) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updated_at" TIMESTAMP(6) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "verification_pkey" PRIMARY KEY ("id")
 );
 
-CREATE TABLE public.images (
-    id uuid DEFAULT uuidv7() NOT NULL,
-    content_type text,
-    size integer,
-    status public.image_status DEFAULT 'pending'::public.image_status NOT NULL,
-    created_at timestamp with time zone DEFAULT now() NOT NULL,
-    organization_id text NOT NULL,
-    key_prefix text NOT NULL,
-    key text GENERATED ALWAYS AS (((((('images/'::text || organization_id) || '/'::text) || key_prefix) || '/'::text) || (id)::text)) STORED NOT NULL,
-    created_by text,
-    CONSTRAINT images_ready_metadata CHECK (((status <> 'ready'::public.image_status) OR ((content_type IS NOT NULL) AND (size IS NOT NULL)))),
-    CONSTRAINT images_size_positive CHECK ((size > 0))
+-- CreateTable
+CREATE TABLE "customers" (
+    "id" UUID NOT NULL,
+    "organization_id" TEXT NOT NULL,
+    "name" TEXT NOT NULL,
+    "search_name" TEXT NOT NULL,
+    "cpf" TEXT NOT NULL,
+    "phone" TEXT NOT NULL,
+    "email" TEXT,
+    "birth_date" DATE,
+    "created_at" TIMESTAMPTZ(6) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updated_at" TIMESTAMPTZ(6) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "created_by" TEXT,
+    "updated_by" TEXT,
+    "deleted_at" TIMESTAMPTZ(6),
+    "deleted_by" TEXT,
+
+    CONSTRAINT "customers_pkey" PRIMARY KEY ("id")
 );
 
-CREATE TABLE public.invitation (
-    id text NOT NULL,
-    organization_id text NOT NULL,
-    email text NOT NULL,
-    role text,
-    status text DEFAULT 'pending'::text NOT NULL,
-    expires_at timestamp without time zone NOT NULL,
-    created_at timestamp without time zone DEFAULT now() NOT NULL,
-    inviter_id text NOT NULL
+-- CreateTable
+CREATE TABLE "customer_addresses" (
+    "id" UUID NOT NULL,
+    "customer_id" UUID NOT NULL,
+    "zip_code" TEXT,
+    "street" TEXT NOT NULL,
+    "number" TEXT,
+    "complement" TEXT,
+    "district" TEXT,
+    "city" TEXT NOT NULL,
+    "state" TEXT,
+    "country" TEXT,
+    "ibge_code" TEXT,
+    "created_at" TIMESTAMPTZ(6) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updated_at" TIMESTAMPTZ(6) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "created_by" TEXT,
+    "updated_by" TEXT,
+
+    CONSTRAINT "customer_addresses_pkey" PRIMARY KEY ("id")
 );
 
-CREATE TABLE public.member (
-    id text NOT NULL,
-    organization_id text NOT NULL,
-    user_id text NOT NULL,
-    role text DEFAULT 'member'::text NOT NULL,
-    created_at timestamp without time zone NOT NULL,
-    created_by text,
-    updated_by text
+-- CreateTable
+CREATE TABLE "organization" (
+    "id" TEXT NOT NULL,
+    "name" TEXT NOT NULL,
+    "slug" TEXT NOT NULL,
+    "logo" TEXT,
+    "metadata" TEXT,
+    "email" TEXT,
+    "address" TEXT,
+    "created_at" TIMESTAMP(6) NOT NULL,
+    "updated_at" TIMESTAMPTZ(6) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "created_by" TEXT,
+    "updated_by" TEXT,
+
+    CONSTRAINT "organization_pkey" PRIMARY KEY ("id")
 );
 
-CREATE TABLE public.organization (
-    id text NOT NULL,
-    name text NOT NULL,
-    slug text NOT NULL,
-    logo text,
-    created_at timestamp without time zone NOT NULL,
-    metadata text,
-    email text,
-    address text,
-    updated_at timestamp with time zone DEFAULT now() NOT NULL,
-    created_by text,
-    updated_by text
+-- CreateTable
+CREATE TABLE "member" (
+    "id" TEXT NOT NULL,
+    "organization_id" TEXT NOT NULL,
+    "user_id" TEXT NOT NULL,
+    "role" TEXT NOT NULL DEFAULT 'member',
+    "created_at" TIMESTAMP(6) NOT NULL,
+    "created_by" TEXT,
+    "updated_by" TEXT,
+
+    CONSTRAINT "member_pkey" PRIMARY KEY ("id")
 );
 
-CREATE TABLE public.session (
-    id text NOT NULL,
-    expires_at timestamp without time zone NOT NULL,
-    token text NOT NULL,
-    created_at timestamp without time zone DEFAULT now() NOT NULL,
-    updated_at timestamp without time zone NOT NULL,
-    ip_address text,
-    user_agent text,
-    user_id text NOT NULL,
-    active_organization_id text
+-- CreateTable
+CREATE TABLE "invitation" (
+    "id" TEXT NOT NULL,
+    "organization_id" TEXT NOT NULL,
+    "email" TEXT NOT NULL,
+    "role" TEXT,
+    "status" TEXT NOT NULL DEFAULT 'pending',
+    "expires_at" TIMESTAMP(6) NOT NULL,
+    "created_at" TIMESTAMP(6) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "inviter_id" TEXT NOT NULL,
+
+    CONSTRAINT "invitation_pkey" PRIMARY KEY ("id")
 );
 
-CREATE TABLE public.superuser_audit_log (
-    id uuid DEFAULT uuidv7() NOT NULL,
-    actor text NOT NULL,
-    action text NOT NULL,
-    organization_id text,
-    target_user_id text,
-    details jsonb DEFAULT '{}'::jsonb NOT NULL,
-    created_at timestamp with time zone DEFAULT now() NOT NULL
+-- CreateTable
+CREATE TABLE "images" (
+    "id" UUID NOT NULL,
+    "organization_id" TEXT NOT NULL,
+    "key_prefix" TEXT NOT NULL,
+    "content_type" TEXT,
+    "size" INTEGER,
+    "status" "image_status" NOT NULL DEFAULT 'pending',
+    "created_at" TIMESTAMPTZ(6) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "created_by" TEXT,
+
+    CONSTRAINT "images_pkey" PRIMARY KEY ("id")
 );
 
-CREATE TABLE public.tax_brands (
-    id uuid DEFAULT uuidv7() NOT NULL,
-    organization_id text NOT NULL,
-    provider_id uuid NOT NULL,
-    name text NOT NULL,
-    channel text NOT NULL,
-    display_order smallint DEFAULT 100 NOT NULL,
-    logo text,
-    rates jsonb NOT NULL,
-    created_at timestamp with time zone DEFAULT now() NOT NULL,
-    updated_at timestamp with time zone DEFAULT now() NOT NULL,
-    created_by text,
-    updated_by text,
-    CONSTRAINT tax_brands_rates_check CHECK (((jsonb_typeof(rates) = 'array'::text) AND ((jsonb_array_length(rates) >= 1) AND (jsonb_array_length(rates) <= 32767))))
+-- CreateTable
+CREATE TABLE "user_images" (
+    "id" UUID NOT NULL,
+    "user_id" TEXT NOT NULL,
+    "imported_key" TEXT,
+    "content_type" TEXT,
+    "size" INTEGER,
+    "status" "image_status" NOT NULL DEFAULT 'pending',
+    "created_at" TIMESTAMPTZ(6) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "user_images_pkey" PRIMARY KEY ("id")
 );
 
-CREATE TABLE public.tax_providers (
-    id uuid DEFAULT uuidv7() NOT NULL,
-    organization_id text NOT NULL,
-    name text NOT NULL,
-    logo text,
-    created_at timestamp with time zone DEFAULT now() NOT NULL,
-    updated_at timestamp with time zone DEFAULT now() NOT NULL,
-    created_by text,
-    updated_by text
+-- CreateTable
+CREATE TABLE "superuser_audit_log" (
+    "id" UUID NOT NULL,
+    "actor" TEXT NOT NULL,
+    "action" "superuser_audit_action" NOT NULL,
+    "organization_id" TEXT,
+    "target_user_id" TEXT,
+    "details" JSONB NOT NULL DEFAULT '{}',
+    "created_at" TIMESTAMPTZ(6) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "superuser_audit_log_pkey" PRIMARY KEY ("id")
 );
 
-CREATE TABLE public."user" (
-    id text NOT NULL,
-    name text NOT NULL,
-    email text NOT NULL,
-    email_verified boolean DEFAULT false NOT NULL,
-    image text,
-    created_at timestamp without time zone DEFAULT now() NOT NULL,
-    updated_at timestamp without time zone DEFAULT now() NOT NULL,
-    role text DEFAULT 'user'::text NOT NULL,
-    deleted_at timestamp with time zone,
-    deleted_by text,
-    CONSTRAINT user_role_check CHECK ((role = ANY (ARRAY['user'::text, 'superuser'::text])))
+-- CreateTable
+CREATE TABLE "tax_providers" (
+    "id" UUID NOT NULL,
+    "organization_id" TEXT NOT NULL,
+    "name" TEXT NOT NULL,
+    "logo" TEXT,
+    "created_at" TIMESTAMPTZ(6) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updated_at" TIMESTAMPTZ(6) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "created_by" TEXT,
+    "updated_by" TEXT,
+
+    CONSTRAINT "tax_providers_pkey" PRIMARY KEY ("id")
 );
 
-CREATE TABLE public.user_images (
-    id uuid DEFAULT uuidv7() NOT NULL,
-    user_id text NOT NULL,
-    imported_key text,
-    key text GENERATED ALWAYS AS (COALESCE(imported_key, ((('user-image/'::text || user_id) || '/'::text) || (id)::text))) STORED NOT NULL,
-    content_type text,
-    size integer,
-    status public.image_status DEFAULT 'pending'::public.image_status NOT NULL,
-    created_at timestamp with time zone DEFAULT now() NOT NULL,
-    CONSTRAINT user_images_ready_metadata CHECK (((status <> 'ready'::public.image_status) OR ((content_type IS NOT NULL) AND (size IS NOT NULL)))),
-    CONSTRAINT user_images_size_positive CHECK ((size > 0))
+-- CreateTable
+CREATE TABLE "tax_brands" (
+    "id" UUID NOT NULL,
+    "organization_id" TEXT NOT NULL,
+    "provider_id" UUID NOT NULL,
+    "name" TEXT NOT NULL,
+    "channel" TEXT NOT NULL,
+    "display_order" SMALLINT NOT NULL DEFAULT 100,
+    "logo" TEXT,
+    "rates" JSONB NOT NULL,
+    "created_at" TIMESTAMPTZ(6) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updated_at" TIMESTAMPTZ(6) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "created_by" TEXT,
+    "updated_by" TEXT,
+
+    CONSTRAINT "tax_brands_pkey" PRIMARY KEY ("id")
 );
 
-CREATE TABLE public.verification (
-    id text NOT NULL,
-    identifier text NOT NULL,
-    value text NOT NULL,
-    expires_at timestamp without time zone NOT NULL,
-    created_at timestamp without time zone DEFAULT now() NOT NULL,
-    updated_at timestamp without time zone DEFAULT now() NOT NULL
+-- CreateIndex
+CREATE UNIQUE INDEX "user_email_key" ON "user"("email");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "session_token_key" ON "session"("token");
+
+-- CreateIndex
+CREATE INDEX "session_user_id_idx" ON "session"("user_id");
+
+-- CreateIndex
+CREATE INDEX "account_user_id_idx" ON "account"("user_id");
+
+-- CreateIndex
+CREATE INDEX "verification_identifier_idx" ON "verification"("identifier");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "customers_organization_id_cpf_key" ON "customers"("organization_id", "cpf") WHERE ("deleted_at" IS NULL);
+
+-- CreateIndex
+CREATE UNIQUE INDEX "customer_addresses_customer_id_key" ON "customer_addresses"("customer_id");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "organization_slug_key" ON "organization"("slug");
+
+-- CreateIndex
+CREATE INDEX "member_organization_id_idx" ON "member"("organization_id");
+
+-- CreateIndex
+CREATE INDEX "member_user_id_idx" ON "member"("user_id");
+
+-- CreateIndex
+CREATE INDEX "invitation_organization_id_idx" ON "invitation"("organization_id");
+
+-- CreateIndex
+CREATE INDEX "invitation_email_idx" ON "invitation"("email");
+
+-- CreateIndex
+CREATE INDEX "superuser_audit_log_target_user_id_action_created_at_idx" ON "superuser_audit_log"("target_user_id", "action", "created_at");
+
+-- CreateIndex
+CREATE INDEX "superuser_audit_log_organization_id_created_at_idx" ON "superuser_audit_log"("organization_id", "created_at");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "tax_providers_organization_id_name_key" ON "tax_providers"("organization_id", "name");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "tax_providers_organization_id_id_key" ON "tax_providers"("organization_id", "id");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "tax_brands_organization_id_id_key" ON "tax_brands"("organization_id", "id");
+
+-- AddForeignKey
+ALTER TABLE "session" ADD CONSTRAINT "session_user_id_fkey" FOREIGN KEY ("user_id") REFERENCES "user"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "account" ADD CONSTRAINT "account_user_id_fkey" FOREIGN KEY ("user_id") REFERENCES "user"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "customers" ADD CONSTRAINT "customers_organization_id_fkey" FOREIGN KEY ("organization_id") REFERENCES "organization"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "customer_addresses" ADD CONSTRAINT "customer_addresses_customer_id_fkey" FOREIGN KEY ("customer_id") REFERENCES "customers"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "member" ADD CONSTRAINT "member_organization_id_fkey" FOREIGN KEY ("organization_id") REFERENCES "organization"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "member" ADD CONSTRAINT "member_user_id_fkey" FOREIGN KEY ("user_id") REFERENCES "user"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "invitation" ADD CONSTRAINT "invitation_organization_id_fkey" FOREIGN KEY ("organization_id") REFERENCES "organization"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "invitation" ADD CONSTRAINT "invitation_inviter_id_fkey" FOREIGN KEY ("inviter_id") REFERENCES "user"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "images" ADD CONSTRAINT "images_organization_id_fkey" FOREIGN KEY ("organization_id") REFERENCES "organization"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "user_images" ADD CONSTRAINT "user_images_user_id_fkey" FOREIGN KEY ("user_id") REFERENCES "user"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "tax_providers" ADD CONSTRAINT "tax_providers_organization_id_fkey" FOREIGN KEY ("organization_id") REFERENCES "organization"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "tax_brands" ADD CONSTRAINT "tax_brands_organization_id_fkey" FOREIGN KEY ("organization_id") REFERENCES "organization"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "tax_brands" ADD CONSTRAINT "tax_brands_organization_id_provider_id_fkey" FOREIGN KEY ("organization_id", "provider_id") REFERENCES "tax_providers"("organization_id", "id") ON DELETE NO ACTION ON UPDATE CASCADE;
+
+
+-- CHECK (só existem aqui; os modelos as citam em comentários ///)
+
+-- Endereço no Brasil (país nulo): CEP com 8 dígitos, UF e bairro obrigatórios.
+-- No exterior: só o país, não vazio. Com IS NOT NULL explícito, porque numa
+-- CHECK um resultado NULL é aceito.
+ALTER TABLE "customer_addresses" ADD CONSTRAINT "customer_addresses_location_check" CHECK (
+  (
+    "country" IS NULL
+    AND "zip_code" IS NOT NULL AND "zip_code" ~ '^\d{8}$'
+    AND "state" IS NOT NULL AND "state" ~ '^[A-Z]{2}$'
+    AND "district" IS NOT NULL
+  )
+  OR ("country" IS NOT NULL AND btrim("country") <> '')
 );
+-- Número só com dígitos; nulo quando o endereço não tem número (S/N).
+ALTER TABLE "customer_addresses" ADD CONSTRAINT "customer_addresses_number_check" CHECK ("number" ~ '^\d+$');
 
-ALTER TABLE ONLY public.account
-    ADD CONSTRAINT account_pkey PRIMARY KEY (id);
+ALTER TABLE "customers" ADD CONSTRAINT "customers_cpf_check" CHECK ("cpf" ~ '^\d{11}$');
+-- Celular brasileiro: DDD, 9 e mais 8 dígitos.
+ALTER TABLE "customers" ADD CONSTRAINT "customers_phone_check" CHECK ("phone" ~ '^\d{2}9\d{8}$');
 
-ALTER TABLE ONLY public.customer_addresses
-    ADD CONSTRAINT customer_addresses_customer_id_unique UNIQUE (customer_id);
+-- Imagem pronta tem tipo e tamanho; o tamanho, quando houver, é positivo.
+ALTER TABLE "images" ADD CONSTRAINT "images_ready_metadata" CHECK ("status" <> 'ready' OR ("content_type" IS NOT NULL AND "size" IS NOT NULL));
+ALTER TABLE "images" ADD CONSTRAINT "images_size_positive" CHECK ("size" > 0);
+ALTER TABLE "user_images" ADD CONSTRAINT "user_images_ready_metadata" CHECK ("status" <> 'ready' OR ("content_type" IS NOT NULL AND "size" IS NOT NULL));
+ALTER TABLE "user_images" ADD CONSTRAINT "user_images_size_positive" CHECK ("size" > 0);
 
-ALTER TABLE ONLY public.customer_addresses
-    ADD CONSTRAINT customer_addresses_pkey PRIMARY KEY (id);
-
-ALTER TABLE ONLY public.customers
-    ADD CONSTRAINT customers_pkey PRIMARY KEY (id);
-
-ALTER TABLE ONLY public.images
-    ADD CONSTRAINT images_key_unique UNIQUE (key);
-
-ALTER TABLE ONLY public.images
-    ADD CONSTRAINT images_pkey PRIMARY KEY (id);
-
-ALTER TABLE ONLY public.invitation
-    ADD CONSTRAINT invitation_pkey PRIMARY KEY (id);
-
-ALTER TABLE ONLY public.member
-    ADD CONSTRAINT member_pkey PRIMARY KEY (id);
-
-ALTER TABLE ONLY public.organization
-    ADD CONSTRAINT organization_pkey PRIMARY KEY (id);
-
-ALTER TABLE ONLY public.organization
-    ADD CONSTRAINT organization_slug_unique UNIQUE (slug);
-
-ALTER TABLE ONLY public.session
-    ADD CONSTRAINT session_pkey PRIMARY KEY (id);
-
-ALTER TABLE ONLY public.session
-    ADD CONSTRAINT session_token_unique UNIQUE (token);
-
-ALTER TABLE ONLY public.superuser_audit_log
-    ADD CONSTRAINT superuser_audit_log_pkey PRIMARY KEY (id);
-
-ALTER TABLE ONLY public.tax_brands
-    ADD CONSTRAINT tax_brands_organization_id_id_unique UNIQUE (organization_id, id);
-
-ALTER TABLE ONLY public.tax_brands
-    ADD CONSTRAINT tax_brands_pkey PRIMARY KEY (id);
-
-ALTER TABLE ONLY public.tax_providers
-    ADD CONSTRAINT tax_providers_organization_id_id_unique UNIQUE (organization_id, id);
-
-ALTER TABLE ONLY public.tax_providers
-    ADD CONSTRAINT tax_providers_organization_id_name_unique UNIQUE (organization_id, name);
-
-ALTER TABLE ONLY public.tax_providers
-    ADD CONSTRAINT tax_providers_pkey PRIMARY KEY (id);
-
-ALTER TABLE ONLY public."user"
-    ADD CONSTRAINT user_email_unique UNIQUE (email);
-
-ALTER TABLE ONLY public.user_images
-    ADD CONSTRAINT user_images_pkey PRIMARY KEY (id);
-
-ALTER TABLE ONLY public."user"
-    ADD CONSTRAINT user_pkey PRIMARY KEY (id);
-
-ALTER TABLE ONLY public.verification
-    ADD CONSTRAINT verification_pkey PRIMARY KEY (id);
-
-CREATE INDEX "account_userId_idx" ON public.account USING btree (user_id);
-
-CREATE UNIQUE INDEX customers_organization_cpf_key ON public.customers USING btree (organization_id, cpf) WHERE (deleted_at IS NULL);
-
-CREATE INDEX invitation_email_idx ON public.invitation USING btree (email);
-
-CREATE INDEX "invitation_organizationId_idx" ON public.invitation USING btree (organization_id);
-
-CREATE INDEX "member_organizationId_idx" ON public.member USING btree (organization_id);
-
-CREATE INDEX "member_userId_idx" ON public.member USING btree (user_id);
-
-CREATE INDEX "session_userId_idx" ON public.session USING btree (user_id);
-
-CREATE INDEX superuser_audit_log_organization_idx ON public.superuser_audit_log USING btree (organization_id, created_at);
-
-CREATE INDEX superuser_audit_log_target_idx ON public.superuser_audit_log USING btree (target_user_id, action, created_at);
-
-CREATE INDEX verification_identifier_idx ON public.verification USING btree (identifier);
-
-ALTER TABLE ONLY public.account
-    ADD CONSTRAINT account_user_id_user_id_fk FOREIGN KEY (user_id) REFERENCES public."user"(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY public.customer_addresses
-    ADD CONSTRAINT customer_addresses_customer_id_customers_id_fk FOREIGN KEY (customer_id) REFERENCES public.customers(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY public.customers
-    ADD CONSTRAINT customers_organization_id_organization_id_fk FOREIGN KEY (organization_id) REFERENCES public.organization(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY public.images
-    ADD CONSTRAINT images_organization_id_organization_id_fk FOREIGN KEY (organization_id) REFERENCES public.organization(id) ON DELETE RESTRICT;
-
-ALTER TABLE ONLY public.invitation
-    ADD CONSTRAINT invitation_inviter_id_user_id_fk FOREIGN KEY (inviter_id) REFERENCES public."user"(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY public.invitation
-    ADD CONSTRAINT invitation_organization_id_organization_id_fk FOREIGN KEY (organization_id) REFERENCES public.organization(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY public.member
-    ADD CONSTRAINT member_organization_id_organization_id_fk FOREIGN KEY (organization_id) REFERENCES public.organization(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY public.member
-    ADD CONSTRAINT member_user_id_user_id_fk FOREIGN KEY (user_id) REFERENCES public."user"(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY public.session
-    ADD CONSTRAINT session_user_id_user_id_fk FOREIGN KEY (user_id) REFERENCES public."user"(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY public.tax_brands
-    ADD CONSTRAINT tax_brands_organization_id_organization_id_fk FOREIGN KEY (organization_id) REFERENCES public.organization(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY public.tax_brands
-    ADD CONSTRAINT tax_brands_organization_id_provider_id_tax_providers_organizati FOREIGN KEY (organization_id, provider_id) REFERENCES public.tax_providers(organization_id, id);
-
-ALTER TABLE ONLY public.tax_brands
-    ADD CONSTRAINT tax_brands_provider_id_tax_providers_id_fk FOREIGN KEY (provider_id) REFERENCES public.tax_providers(id) ON DELETE RESTRICT;
-
-ALTER TABLE ONLY public.tax_providers
-    ADD CONSTRAINT tax_providers_organization_id_organization_id_fk FOREIGN KEY (organization_id) REFERENCES public.organization(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY public.user_images
-    ADD CONSTRAINT user_images_user_id_user_id_fk FOREIGN KEY (user_id) REFERENCES public."user"(id) ON DELETE RESTRICT;
-
+-- Taxas da bandeira: array JSON com 1 a 32767 itens.
+ALTER TABLE "tax_brands" ADD CONSTRAINT "tax_brands_rates_check" CHECK (
+  jsonb_typeof("rates") = 'array'
+  AND jsonb_array_length("rates") BETWEEN 1 AND 32767
+);

@@ -78,4 +78,4 @@ Complementa o [AGENTS.md da raiz](../AGENTS.md). Configuração, rotas e fluxos 
 
 - Todos os testes ficam em `test/`, nunca em `src/`: unitários em `test/unit/<módulo>/`, HTTP/e2e em `test/e2e/`, integração com banco real em `test/integration/*.int-spec.ts`.
 - Testes unitários e HTTP simulam banco, S3 e transporte SMTP. Nos unitários, simule o Prisma com `createPrismaMock()` (`test/unit/prisma-mock.ts`) e erros com `prismaError(código, modelo)` (`test/prisma-error.ts`).
-- Testes de integração sobem um PostgreSQL 18 com Testcontainers, aplicam as migrações e limpam as tabelas entre os testes (`test/integration/database.ts`). Cubra neles restrições que só existem nas migrações e regras de concorrência.
+- Testes de integração sobem um PostgreSQL 18 com Testcontainers (para a versão mínima, `TEST_POSTGRES_IMAGE=postgres:15-alpine`), aplicam as migrações e limpam as tabelas entre os testes (`test/integration/database.ts`). Cubra neles restrições que só existem nas migrações e regras de concorrência.

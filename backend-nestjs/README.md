@@ -4,7 +4,7 @@ NestJS em TypeScript ESM/NodeNext, com PostgreSQL e Prisma ORM 7, validação Zo
 
 ## Iniciar
 
-Requisitos: Node.js 22.18+, pnpm 12, PostgreSQL 18+ e um bucket S3 privado (ou compatível com URLs assinadas). O PostgreSQL 18 só é exigido enquanto a migração de linha de base `0_init` usar `uuidv7()`; os IDs novos são gerados pelo Prisma (veja [Banco de dados](#banco-de-dados-prisma)).
+Requisitos: Node.js 22.18+, pnpm 12, PostgreSQL 15+ (o `docker-compose.yml` usa o 18, a versão recomendada) e um bucket S3 privado (ou compatível com URLs assinadas). O 15 é a versão mais antiga ainda com correções de segurança (até novembro de 2027), e os testes de integração rodam nela e no 18.
 
 ```sh
 pnpm install           # na raiz do repositório (workspace pnpm); gera o Prisma Client em src/generated/
@@ -57,16 +57,19 @@ As rotas do Better Auth (`/api/auth/*`) não entram neste arquivo.
 - Restrições que o schema do Prisma não expressa ficam só nas migrações: as `check` de formato (CPF, celular, CEP, UF, número), de metadados das imagens prontas e de taxas não vazias. `pnpm test:integration` confere cada uma num PostgreSQL real, assim como o índice único parcial do CPF e a chave estrangeira composta entre bandeira e provedor da mesma empresa, declarados no schema.
 - Regras que dependem de outras linhas (último proprietário, último superusuário, exclusão de conta, reordenação de bandeiras e seeds) rodam em transação `Serializable`, repetida até três vezes em conflito (`runSerializable`, `src/shared/database/transactions.ts`).
 
-### Migração de um banco criado pelo Drizzle
+### Linha de base `0_init`
 
-`0_init` reproduz o banco deixado pela última migração do Drizzle (`0016_customers`). Num banco que já tem essas tabelas, marque-a como aplicada e aplique o resto:
+`0_init` cria o banco inteiro: o SQL gerado por `prisma migrate diff --from-empty --to-schema prisma/schema --script`, mais as `check`. Ela juntou, em 12/12/2026, as migrações `0_init` (o banco deixado pelo Drizzle), `1_prisma_native` e `2_foreign_address`, e não usa `uuidv7()`, por isso o PostgreSQL 15 basta.
+
+Num banco criado antes dessa junção, o histórico do Prisma ainda lista as três migrações antigas. Confira que o banco já está igual ao schema e troque o histórico pela nova linha de base, sem mexer nas tabelas:
 
 ```sh
+pnpm exec prisma migrate diff --from-config-datasource --to-schema prisma/schema --exit-code   # deve responder "No difference detected."
+echo 'DELETE FROM _prisma_migrations;' | pnpm exec prisma db execute --stdin
 pnpm exec prisma migrate resolve --applied 0_init
-pnpm db:migrate   # aplica 1_prisma_native e as seguintes
 ```
 
-`1_prisma_native` converte papel e ação de auditoria em enums, preenche `search_name` e remove `uuidv7()`, as colunas calculadas e a extensão `unaccent`, preservando os dados. A tabela `drizzle.__drizzle_migrations` deixa de ser usada; removê-la é opcional e destrutivo, então só a apague depois de conferir o banco migrado.
+Um banco ainda no formato do Drizzle precisa antes das migrações antigas: siga o README do commit `8eda8b42` (seção "Migração de um banco criado pelo Drizzle") e depois os passos acima.
 
 ## Autenticação e organizações
 

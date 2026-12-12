@@ -8,9 +8,15 @@ declare module 'vitest' {
   }
 }
 
+/**
+ * Imagem do PostgreSQL dos testes. O padrão é a versão recomendada (18); para a
+ * mínima aceita, rode com `TEST_POSTGRES_IMAGE=postgres:15-alpine`.
+ */
+const image = process.env.TEST_POSTGRES_IMAGE ?? 'postgres:18-alpine';
+
 /** Sobe um PostgreSQL descartável e aplica todas as migrações do Prisma. */
 export default async function setup(project: TestProject) {
-  const container = await new PostgreSqlContainer('postgres:18-alpine').start();
+  const container = await new PostgreSqlContainer(image).start();
   const databaseUrl = container.getConnectionUri();
   execFileSync('pnpm', ['exec', 'prisma', 'migrate', 'deploy'], {
     env: { ...process.env, DATABASE_URL: databaseUrl },

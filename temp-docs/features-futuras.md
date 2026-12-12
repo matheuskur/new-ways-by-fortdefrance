@@ -42,4 +42,3 @@ Ideias registradas como "fora do escopo" nos planos, em TODOs do código e nos p
 - 03: integração contínua com GitHub Actions.
 - 04: testes de integração com PostgreSQL e S3 reais, mais cobertura HTTP e testes no navegador.
 - 06: arquivar `zexperiments/`.
-- Prisma (sobra do plano 12): _squash_ das migrações numa linha de base sem `uuidv7()`, para dispensar o PostgreSQL 18, e testes de integração na versão mínima do PostgreSQL aceita pelo Prisma 7.
