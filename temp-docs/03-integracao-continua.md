@@ -22,6 +22,7 @@ Não há pipeline. A qualidade depende de alguém lembrar de rodar lint, typeche
 
 ## Evoluções previstas em outros planos
 
+- Plano 12 (Prisma): o `postinstall` gera o Prisma Client. Acrescentar o job `backend-integration` (`pnpm test:integration`, exige Docker) e a verificação de schema sem migração: `prisma migrate diff --from-migrations prisma/migrations --to-schema prisma/schema --exit-code`.
 - Plano 02: o `pnpm test:e2e` do backend já verifica o `openapi.json` e o `typecheck`/`build` do frontend já geram os tipos; incluir `backend-nestjs/openapi.json` no filtro de caminhos do job do frontend.
 - Plano 04: job de integração com Docker (PostgreSQL e S3 compatível).
 

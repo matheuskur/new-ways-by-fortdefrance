@@ -1,13 +1,13 @@
 # Backend NestJS
 
-NestJS em TypeScript ESM/NodeNext, com PostgreSQL e Drizzle, validação Zod nativa (Standard Schema), Swagger, Scalar e Better Auth com o plugin Organization. O backend recebe apenas JSON: imagens são enviadas e lidas diretamente no S3. Regras de código para agentes: [AGENTS.md](AGENTS.md).
+NestJS em TypeScript ESM/NodeNext, com PostgreSQL e Prisma ORM 7, validação Zod nativa (Standard Schema), Swagger, Scalar e Better Auth com o plugin Organization. O backend recebe apenas JSON: imagens são enviadas e lidas diretamente no S3. Regras de código para agentes: [AGENTS.md](AGENTS.md).
 
 ## Iniciar
 
-Requisitos: Node.js 22.18+, pnpm 12, PostgreSQL 18+ (UUIDv7 nativo) e um bucket S3 privado (ou compatível com URLs assinadas).
+Requisitos: Node.js 22.18+, pnpm 12, PostgreSQL 18+ e um bucket S3 privado (ou compatível com URLs assinadas). O PostgreSQL 18 só é exigido enquanto a migração de linha de base `0_init` usar `uuidv7()`; os IDs novos são gerados pelo Prisma (veja [Banco de dados](#banco-de-dados-prisma)).
 
 ```sh
-pnpm install           # na raiz do repositório (workspace pnpm)
+pnpm install           # na raiz do repositório (workspace pnpm); gera o Prisma Client em src/generated/
 cp .env.example .env   # DATABASE_URL, S3_*, BETTER_AUTH_URL, BETTER_AUTH_SECRET, FRONTEND_URL, SMTP_*, INITIAL_*
 pnpm db:migrate        # confira o banco de destino antes
 pnpm db:seed           # opcional: dados iniciais
@@ -29,14 +29,16 @@ pnpm lint
 pnpm test          # unitários em test/unit/
 pnpm test:e2e      # HTTP em test/e2e/, Better Auth em memória e S3 simulado; confere o openapi.json
 pnpm openapi:export # regrava openapi.json, o contrato consumido pelo frontend
-pnpm db:generate   # SQL e snapshot após alterar schemas
-pnpm db:migrate    # aplica migrações no DATABASE_URL (não roda no startup)
+pnpm test:integration # PostgreSQL real via Testcontainers (exige Docker): restrições, concorrência, busca e seeds
+pnpm prisma:generate  # regenera o Prisma Client após alterar prisma/schema/
+pnpm db:generate   # cria a migração (sem aplicar) a partir de prisma/schema/; revise o SQL
+pnpm db:migrate    # prisma migrate deploy no DATABASE_URL (não roda no startup)
 pnpm db:studio
 pnpm db:seed       # build + src/seed.ts
 pnpm superuser:grant <email>   # build + concede superusuário a uma conta confirmada
 pnpm superuser:revoke <email>  # build + revoga (nunca o último superusuário)
-pnpm auth:generate # referência em auth.generated.ts (ignorada pelo Git)
-pnpm auth:check    # valida o mapeamento Drizzle sem consultar o banco
+pnpm auth:generate # referência em auth.generated.prisma (ignorada pelo Git)
+pnpm auth:check    # valida o schema Prisma contra o que o Better Auth grava, sem consultar o banco
 ```
 
 ### Contrato da API
@@ -48,9 +50,27 @@ pnpm auth:check    # valida o mapeamento Drizzle sem consultar o banco
 
 As rotas do Better Auth (`/api/auth/*`) não entram neste arquivo.
 
+## Banco de dados (Prisma)
+
+- Schema em vários arquivos em `prisma/schema/` (um por domínio), configuração em `prisma.config.ts` e migrações em `prisma/migrations/`. O cliente é gerado em `src/generated/prisma/` (ignorado pelo Git) no `pnpm install` e por `pnpm prisma:generate`.
+- A aplicação acessa o banco pelo `PrismaService` (driver adapter `@prisma/adapter-pg`). IDs são UUIDv7 gerados pelo Prisma (`@default(uuid(7))`); papéis, ações de auditoria e situação das imagens são enums do PostgreSQL.
+- Restrições que o schema do Prisma não expressa ficam só nas migrações: as `check` de formato (CPF, celular, CEP, UF, número), de metadados das imagens prontas e de taxas não vazias. `pnpm test:integration` confere cada uma num PostgreSQL real, assim como o índice único parcial do CPF e a chave estrangeira composta entre bandeira e provedor da mesma empresa, declarados no schema.
+- Regras que dependem de outras linhas (último proprietário, último superusuário, exclusão de conta, reordenação de bandeiras e seeds) rodam em transação `Serializable`, repetida até três vezes em conflito (`runSerializable`, `src/shared/database/transactions.ts`).
+
+### Migração de um banco criado pelo Drizzle
+
+`0_init` reproduz o banco deixado pela última migração do Drizzle (`0016_customers`). Num banco que já tem essas tabelas, marque-a como aplicada e aplique o resto:
+
+```sh
+pnpm exec prisma migrate resolve --applied 0_init
+pnpm db:migrate   # aplica 1_prisma_native e as seguintes
+```
+
+`1_prisma_native` converte papel e ação de auditoria em enums, preenche `search_name` e remove `uuidv7()`, as colunas calculadas e a extensão `unaccent`, preservando os dados. A tabela `drizzle.__drizzle_migrations` deixa de ser usada; removê-la é opcional e destrutivo, então só a apague depois de conferir o banco migrado.
+
 ## Autenticação e organizações
 
-Better Auth com adaptador Drizzle e sessões por cookie, montado em `/api/auth/*` antes dos parsers do Nest (`setupHttp`, `bodyParser: false`). CORS aceita cookies de `FRONTEND_URL`; verificações de origem e CSRF ficam ativas. Papéis padrão do plugin: `owner`, `admin` e `member`. Nenhum usuário cria organizações pela rota nativa (`allowUserToCreateOrganization: false`): empresas são criadas pela área do superusuário.
+Better Auth com adaptador Prisma e sessões por cookie, montado em `/api/auth/*` antes dos parsers do Nest (`setupHttp`, `bodyParser: false`). CORS aceita cookies de `FRONTEND_URL`; verificações de origem e CSRF ficam ativas. Papéis padrão do plugin: `owner`, `admin` e `member`. Nenhum usuário cria organizações pela rota nativa (`allowUserToCreateOrganization: false`): empresas são criadas pela área do superusuário.
 
 - Sessões duram 2 horas (`expiresIn: 7200`) e são renovadas a cada validação (`updateAge: 0`), com `Set-Cookie` inclusive nas rotas com `AuthGuard`.
 - O e-mail verificado é obrigatório para entrar e para aceitar convites, inclusive para o usuário do seed (no primeiro acesso, use "Reenviar e-mail" no login).
@@ -76,7 +96,7 @@ Confirmação de conta, redefinição de senha, convite e alteração de cargo u
 
 Fluxo das fotos de perfil (`/user-images`, exige sessão, sem empresa; o proprietário é sempre o usuário da sessão):
 
-1. `POST /user-images/upload-url` com `{ "key": "user-image" }`. O banco cria o registro `pending` com ID UUIDv7 e chave `user-image/<userId>/<id>`; a resposta traz `id`, `key`, `url`, `method: "PUT"`, `headers` e `expiresIn`.
+1. `POST /user-images/upload-url` com `{ "key": "user-image" }`. A API cria o registro `pending` com ID UUIDv7 (gerado pelo Prisma) e chave `user-image/<userId>/<id>`; a resposta traz `id`, `key`, `url`, `method: "PUT"`, `headers` e `expiresIn`.
 2. `PUT` dos bytes direto na URL, com os headers retornados e o `Content-Type` do arquivo. Com `S3_USE_CONDITIONAL_UPLOAD=true` (padrão), a URL exige `If-None-Match: *` e um reenvio retorna 412.
 3. `POST /user-images/:id/complete` valida tipo (JPEG, PNG, WebP ou GIF) e tamanho (`MAX_IMAGE_SIZE_BYTES`, padrão 10 MiB) via `HeadObject` e marca `ready`. É idempotente; falhas mantêm o registro pendente.
 4. `POST /user-images/:id/attach` (até 1 hora após a criação) atualiza o perfil pelo `updateUser` do Better Auth, com a URL estável `<FRONTEND_URL>/user-images/:id`, nunca uma URL assinada. `DELETE /user-images/current` remove a foto.
@@ -138,7 +158,7 @@ Rotas (todas com `SuperuserGuard`: 401 sem sessão, 403 sem o papel; `Cache-Cont
 | PUT    | `/superuser/superusers`                          | `{ email }`: concede (204, idempotente)                                                                   |
 | DELETE | `/superuser/superusers/:id`                      | Revoga (204)                                                                                              |
 
-Criar empresa e adicionar membro usam ações de sistema do Better Auth (`auth.api.createOrganization`/`addMember` sem headers). Editar empresa, alterar cargo e remover membro são próprios, porque o plugin só os oferece a membros da empresa; rodam em transação com os vínculos bloqueados. Erros previsíveis devolvem `code` (`USER_NOT_VERIFIED`, `ALREADY_MEMBER`, `LAST_OWNER`, `LAST_SUPERUSER`, `SUPERUSER_SELF_REVOKE`...). O membro afetado recebe e-mail em cada operação. Todas as operações ficam em `superuser_audit_log` (autor, ação, empresa, usuário afetado e detalhes sem dados sensíveis).
+Criar empresa e adicionar membro usam ações de sistema do Better Auth (`auth.api.createOrganization`/`addMember` sem headers). Editar empresa, alterar cargo e remover membro são próprios, porque o plugin só os oferece a membros da empresa; rodam em transação `Serializable`, que impede duas operações simultâneas de deixarem a empresa sem proprietário. Erros previsíveis devolvem `code` (`USER_NOT_VERIFIED`, `ALREADY_MEMBER`, `LAST_OWNER`, `LAST_SUPERUSER`, `SUPERUSER_SELF_REVOKE`...). O membro afetado recebe e-mail em cada operação. Todas as operações ficam em `superuser_audit_log` (autor, ação, empresa, usuário afetado e detalhes sem dados sensíveis).
 
 ### Exclusão lógica de contas
 
@@ -153,7 +173,7 @@ A exclusão é recusada para a própria conta (`SELF_DELETE`), para quem é o ú
 
 ## Autoria dos registros
 
-Empresas, vínculos, provedores e bandeiras de taxas, clientes e seus endereços guardam `created_by` e `updated_by`; imagens, só `created_by`. As colunas têm o id do usuário da sessão, sem chave estrangeira, e não aparecem nas respostas da API. Ficam nulas nas linhas anteriores à migração `0014_authorship` e nas ações do seed e da linha de comando, registradas em `superuser_audit_log`. A empresa ganhou também `updated_at`.
+Empresas, vínculos, provedores e bandeiras de taxas, clientes e seus endereços guardam `created_by` e `updated_by`; imagens, só `created_by`. As colunas têm o id do usuário da sessão, sem chave estrangeira, e não aparecem nas respostas da API. Ficam nulas nas linhas anteriores à autoria e nas ações do seed e da linha de comando, registradas em `superuser_audit_log`. A empresa ganhou também `updated_at`.
 
 | Operação                                                | Autor gravado                    |
 | ------------------------------------------------------- | -------------------------------- |
@@ -197,7 +217,7 @@ Cadastro por empresa: `customers` (nome, CPF, celular, e-mail e data de nascimen
 - **Normalização:** o DTO grava o nome em maiúsculas (`pt-BR`, com acentos) e CPF, celular e CEP só com dígitos, aceitando a entrada com máscara. O banco confirma o formato com `check`.
 - **Validação:** CPF pelos dígitos verificadores (`src/shared/validation/cpf.ts`, sem sequências repetidas); só celular brasileiro com DDD válido e 9 na frente; UF da lista das 27; data de nascimento entre 1900 e hoje no fuso de São Paulo. O e-mail é opcional e pode repetir. O endereço vem completo ou nulo, e `number: null` indica "sem número".
 - **CPF único por empresa** entre os clientes não excluídos (índice parcial). A repetição, inclusive em corrida, devolve `409` com `code: 'CUSTOMER_CPF_TAKEN'` e o `customerId` existente.
-- **Busca por "contém":** nome e e-mail com `unaccent(...) ilike unaccent('%termo%')`, ignorando acentos e caixa (extensão `unaccent`, criada pela migração `0016_customers`). Um termo só com dígitos e pontuação também procura no CPF e no celular. `%`, `_` e `\` valem como texto.
+- **Busca por "contém":** ignora acentos e caixa. O nome é procurado em `search_name` (nome sem acentos e em minúsculas, gravado pela aplicação junto com o nome) e o e-mail com `contains` sem diferenciar caixa. Um termo só com dígitos e pontuação também procura no CPF e no celular. `%`, `_` e `\` valem como texto.
 - **Exclusão lógica** (`deleted_at`/`deleted_by`): as futuras ordens de serviço vão referenciar o cliente. O excluído some das rotas, e o CPF fica livre para novo cadastro.
 - **Dados pessoais:** todas as rotas respondem com `Cache-Control: private, no-store`, e os dados não vão para logs nem para a auditoria.
 
@@ -211,4 +231,4 @@ Cadastro por empresa: `customers` (nome, CPF, celular, e-mail e data de nascimen
 
 Reexecutar preserva contas, senhas, empresas, bandeiras e taxas existentes, criando apenas o que falta. Aplique as migrações antes; o seed não aplica migrações.
 
-Referências: [NestJS Standard Schema](https://docs.nestjs.com/techniques/validation), [Drizzle PostgreSQL](https://orm.drizzle.team/docs/get-started-postgresql), [Better Auth Drizzle](https://better-auth.com/docs/adapters/drizzle), [Organization](https://better-auth.com/docs/plugins/organization), [S3 presigned uploads](https://docs.aws.amazon.com/AmazonS3/latest/userguide/PresignedUrlUploadObject.html), [Nodemailer SMTP](https://nodemailer.com/smtp).
+Referências: [NestJS Standard Schema](https://docs.nestjs.com/techniques/validation), [Prisma ORM](https://www.prisma.io/docs/orm), [Prisma com driver adapters](https://www.prisma.io/docs/orm/overview/databases/database-drivers), [Better Auth Prisma](https://better-auth.com/docs/adapters/prisma), [Organization](https://better-auth.com/docs/plugins/organization), [S3 presigned uploads](https://docs.aws.amazon.com/AmazonS3/latest/userguide/PresignedUrlUploadObject.html), [Nodemailer SMTP](https://nodemailer.com/smtp).

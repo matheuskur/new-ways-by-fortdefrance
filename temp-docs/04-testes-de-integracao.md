@@ -4,7 +4,7 @@
 
 ## Problema
 
-- Os testes do backend simulam banco e S3. Não verificam se as migrações aplicam num PostgreSQL 18 real (`uuidv7()`, colunas calculadas, CHECK constraints, chaves estrangeiras compostas) nem se as URLs assinadas funcionam num S3 de verdade (PUT condicional, `HeadObject`).
+- Os testes do backend simulam banco e S3. O plano 12 (Prisma) acrescentou testes com PostgreSQL real (migrações, CHECK constraints, chave estrangeira composta, concorrência), mas nada verifica se as URLs assinadas funcionam num S3 de verdade (PUT condicional, `HeadObject`).
 - `test/e2e/` cobre só `app` e `card-fees`. Fotos de usuário, empresas e convites, a parte mais sensível, têm apenas testes unitários.
 - O frontend não testa fluxos no navegador.
 
@@ -19,11 +19,11 @@
 
 ### Etapa B — integração real do backend (exige Docker)
 
-- [ ] Adicionar `testcontainers` e `@testcontainers/postgresql` (dev). Criar `vitest.config.integration.ts`, a pasta `test/integration/` e o script `test:integration`.
-- [ ] Container `postgres:18-alpine`: aplicar todas as migrações de `drizzle/` do zero e rodar `pnpm db:seed` duas vezes (verifica se pode ser reexecutado).
+- [x] Adicionar `@testcontainers/postgresql` (dev). Criar `vitest.config.integration.ts`, a pasta `test/integration/` e o script `test:integration`. Feito no plano 12.
+- [x] Container `postgres:18-alpine`: aplicar todas as migrações de `prisma/migrations/` do zero e reexecutar os seeds (`test/integration/queries.int-spec.ts`). Feito no plano 12.
 - [ ] Container de S3 compatível (MinIO ou similar): fluxo completo de foto de usuário com PUT real na URL assinada, conferindo o 412 do PUT condicional repetido. Antes, verificar se o serviço escolhido suporta `If-None-Match` em PUT; se não suportar, cobrir o modo `S3_USE_CONDITIONAL_UPLOAD=false`.
-- [ ] Repositories de taxas e de empresas contra o banco real: filtros por `organizationId` e violação das chaves estrangeiras compostas.
-- [ ] Atualizar `backend-nestjs/AGENTS.md`: os testes de integração ficam em `test/integration/` e declaram a dependência de Docker.
+- [ ] Repositories de taxas e de empresas contra o banco real: filtros por `organizationId` e violação das chaves estrangeiras compostas. A chave composta já está coberta em `constraints.int-spec.ts`; faltam os filtros por `organizationId`.
+- [x] Atualizar `backend-nestjs/AGENTS.md`: os testes de integração ficam em `test/integration/` e declaram a dependência de Docker. Feito no plano 12.
 - [ ] CI: job `backend-integration` (o runner Ubuntu já tem Docker), em PRs e no `develop`.
 
 ### Etapa C — fluxos no navegador do frontend (opcional, depois de A e B)

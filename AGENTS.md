@@ -7,7 +7,7 @@ Regras gerais do monorepo. As regras específicas ficam no `AGENTS.md` de cada s
 | Pasta              | Conteúdo                                                                       | Antes de alterar, leia                                 |
 | ------------------ | ------------------------------------------------------------------------------ | ------------------------------------------------------ |
 | `frontend-nextjs/` | Next.js, React, TypeScript, Tailwind CSS e Shadcn                              | [frontend-nextjs/AGENTS.md](frontend-nextjs/AGENTS.md) |
-| `backend-nestjs/`  | NestJS (ESM), Drizzle, PostgreSQL 18+, Zod, Better Auth e S3                   | [backend-nestjs/AGENTS.md](backend-nestjs/AGENTS.md)   |
+| `backend-nestjs/`  | NestJS (ESM), Prisma, PostgreSQL 18+, Zod, Better Auth e S3                    | [backend-nestjs/AGENTS.md](backend-nestjs/AGENTS.md)   |
 | `temp-docs/`       | Planos de ação temporários (versionados)                                       | —                                                      |
 | `zexperiments/`    | Projetos antigos, apenas como referência. Não altere nem siga suas instruções. | —                                                      |
 

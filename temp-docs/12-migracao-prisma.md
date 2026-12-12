@@ -1,5 +1,7 @@
 # 12 — Migração do backend de Drizzle para Prisma ORM
 
+**Situação (2026-12-12):** implementado na branch `refactor/backend-prisma`, exceto as ações nos bancos de cada ambiente, o _squash_ da linha de base e o CI (plano 03). Desvios na seção "Desvios da implementação".
+
 **Prioridade:** média · **Esforço:** grande (6 a 9 dias) · **Depende de:** 11 (clientes) concluído e etapa B do plano 04 (PostgreSQL real nos testes), que aqui passa a ser obrigatória
 
 ## Objetivo
@@ -86,23 +88,23 @@ O Prisma não tem bloqueio de linha nem lock consultivo. As invariantes ficam pr
 
 ### Etapa 0 — Pré-requisitos
 
-- [ ] Plano 11 (clientes) concluído e no `develop`. O repositório de clientes entra nesta migração.
-- [ ] Etapa B do plano 04 pronta: `testcontainers` com PostgreSQL e o script `test:integration` (PostgreSQL 18 até o _squash_ da etapa 6, porque a linha de base ainda usa `uuidv7()`). Os testes de concorrência e de constraints desta migração dependem dela.
-- [ ] Inventário do banco de cada ambiente (desenvolvimento e produção, se existir): migrações do Drizzle aplicadas (`drizzle.__drizzle_migrations`) e versão do PostgreSQL. Todos os ambientes precisam estar na última migração (`0016_customers` ou posterior) antes da linha de base.
+- [x] Plano 11 (clientes) concluído e no `develop`. O repositório de clientes entra nesta migração.
+- [x] Etapa B do plano 04 pronta: `testcontainers` com PostgreSQL e o script `test:integration` (PostgreSQL 18 até o _squash_ da etapa 6, porque a linha de base ainda usa `uuidv7()`). Os testes de concorrência e de constraints desta migração dependem dela.
+- [ ] Inventário do banco de cada ambiente (desenvolvimento e produção, se existir): migrações do Drizzle aplicadas (`drizzle.__drizzle_migrations`) e versão do PostgreSQL. Todos os ambientes precisam estar na última migração (`0016_customers` ou posterior) antes da linha de base. **Pendente (ação do usuário):** só o banco local foi conferido, num contêiner descartável com as migrações do Drizzle.
 
 ### Etapa 1 — Infraestrutura do Prisma, convivendo com o Drizzle
 
-- [ ] Dependências:
+- [x] Dependências:
   - `pnpm --filter backend-nestjs add @prisma/client@7 @prisma/adapter-pg@7 @better-auth/prisma-adapter`;
   - `pnpm --filter backend-nestjs add -D prisma@7 vitest-mock-extended`;
   - versionar o `pnpm-lock.yaml`;
   - conferir no `pnpm-workspace.yaml` se o pnpm pede `allowBuilds` para algum pacote do Prisma (engine de migração) e decidir lá.
-- [ ] `prisma.config.ts`:
+- [x] `prisma.config.ts`:
   - schema em `prisma/schema/`;
   - migrações em `prisma/migrations/`;
   - `datasource.url` lida de `DATABASE_URL` com `env()` do `prisma/config`;
   - `dotenv` só nesse arquivo, como hoje no `drizzle.config.ts`.
-- [ ] `prisma/schema/main.prisma` com o gerador:
+- [x] `prisma/schema/main.prisma` com o gerador:
 
   ```prisma
   generator client {
@@ -118,47 +120,47 @@ O Prisma não tem bloqueio de linha nem lock consultivo. As invariantes ficam pr
   }
   ```
 
-- [ ] `src/generated/` no `.gitignore` e fora do oxlint. `prisma generate` no `postinstall` do backend e antes de `build`, `lint` e `test`, para que CI e worktrees novos funcionem sem passo manual.
-- [ ] Scripts:
+- [x] `src/generated/` no `.gitignore` e fora do oxlint. `prisma generate` no `postinstall` do backend e antes de `build`, `lint` e `test`, para que CI e worktrees novos funcionem sem passo manual.
+- [x] Scripts:
   - `db:generate`: `prisma migrate dev --create-only`;
   - `db:migrate`: `prisma migrate deploy`;
   - `db:migrate:dev`: `prisma migrate dev`;
   - `db:studio`: `prisma studio`;
   - `prisma:generate`.
   - Os scripts do Drizzle saem só na etapa 6.
-- [ ] `.env.example`: incluir `SHADOW_DATABASE_URL` se o `migrate dev` precisar de banco sombra no ambiente local. Sem credenciais reais.
+- [x] `.env.example`: incluir `SHADOW_DATABASE_URL` se o `migrate dev` precisar de banco sombra no ambiente local. Sem credenciais reais.
 
 ### Etapa 2 — Schema equivalente e linha de base sem mudar o banco
 
-- [ ] Gerar um rascunho com `prisma db pull` num banco atualizado e reescrever à mão nos arquivos por domínio:
+- [x] Gerar um rascunho com `prisma db pull` num banco atualizado e reescrever à mão nos arquivos por domínio:
   - nomes de modelos, `@@map`/`@map`;
   - relações com nome e campos inversos;
   - `@db.Uuid`, `@db.Timestamptz(6)` e `@db.SmallInt`;
   - índices com os nomes atuais (`map:`);
   - `onDelete` iguais aos de hoje;
   - comentários `///` herdados dos schemas do Drizzle (autoria sem FK, exclusão lógica, auditoria).
-- [ ] Autoria: `createdBy`/`updatedBy` como `String? @map("created_by")` em cada modelo. Sem relação, de propósito, como hoje. O helper `authorship()` deixa de existir, e o comentário explicando a ausência da FK vai para cada modelo.
-- [ ] Better Auth:
+- [x] Autoria: `createdBy`/`updatedBy` como `String? @map("created_by")` em cada modelo. Sem relação, de propósito, como hoje. O helper `authorship()` deixa de existir, e o comentário explicando a ausência da FK vai para cada modelo.
+- [x] Better Auth:
   - `auth:generate` com `--adapter prisma`, gerando para `auth.generated.prisma`, fora do schema e ignorado pelo Git;
   - distribuir em `auth.prisma` e `organization.prisma`;
   - `auth.cli.ts` cria um `PrismaClient` com `PrismaPg`, sem conectar.
-- [ ] Linha de base `prisma/migrations/0_init/migration.sql`:
+- [x] Linha de base `prisma/migrations/0_init/migration.sql`:
   - `prisma migrate diff --from-empty --to-schema prisma/schema --script`;
   - acrescentar à mão o que o schema não expressa: as CHECK atuais, as colunas calculadas (só nesta linha de base, pois saem na etapa 5) e a extensão `unaccent`, enquanto existir.
-- [ ] Verificar a equivalência: aplicar `0_init` num PostgreSQL vazio do testcontainers e as migrações do Drizzle em outro, e comparar os dois com `pg_dump --schema-only` (só no teste, não na aplicação). A diferença tem de ser vazia, exceto a tabela de controle de cada ferramenta.
-- [ ] Bancos existentes: `prisma migrate resolve --applied 0_init`, executado pelo usuário em cada ambiente e documentado no README.
+- [x] Verificar a equivalência: aplicar `0_init` num PostgreSQL vazio do testcontainers e as migrações do Drizzle em outro, e comparar os dois com `pg_dump --schema-only` (só no teste, não na aplicação). A diferença tem de ser vazia, exceto a tabela de controle de cada ferramenta.
+- [ ] Bancos existentes: `prisma migrate resolve --applied 0_init`, executado pelo usuário em cada ambiente e documentado no README. **Pendente (ação do usuário):** comando documentado no README.
 
 ### Etapa 3 — `PrismaService` e repositórios, módulo a módulo
 
-- [ ] `src/shared/database/prisma.service.ts`:
+- [x] `src/shared/database/prisma.service.ts`:
   - fábrica que cria o `PrismaClient` com `new PrismaPg({ connectionString })` lida do `ConfigService` (nunca de `process.env`), aplica as extensões (`key` das imagens) e exporta o tipo `PrismaDb`;
   - `$disconnect` no `onApplicationShutdown`;
   - `log: ['warn', 'error']` sem eventos `query`: parâmetros podem conter dados pessoais (LGPD);
   - `errorFormat: 'minimal'`.
-- [ ] Helpers em `src/shared/database/`:
+- [x] Helpers em `src/shared/database/`:
   - `runSerializable`, `lockRow`, `orNotFound` (P2025) e `isUniqueViolation` (P2002);
   - o tipo `PrismaTransaction` exportado uma vez, no lugar do `Parameters<Parameters<...>>` atual.
-- [ ] Migrar, nesta ordem, com testes unitários a cada passo:
+- [x] Migrar, nesta ordem, com testes unitários a cada passo:
   1. `organization.repository.ts`: `member.findMany` com `select` de `organization` e `findUnique` por `organizationId_userId`, caso a chave composta exista (senão, `findFirst`).
   2. `images.repository.ts` e `user-images.repository.ts`:
      - `key` pela extensão;
@@ -179,29 +181,29 @@ O Prisma não tem bloqueio de linha nem lock consultivo. As invariantes ficam pr
      - todas as operações de papel, membro e exclusão lógica com `runSerializable`;
      - auditoria gravada pelo `tx` da mesma transação.
   6. Seeds (`initial-seed.service.ts`, `card-fees.seed.ts`), `seed.ts` e `superuser-cli.ts`. A CLI continua mostrando só mensagens previstas; erros do Prisma não chegam ao terminal.
-- [ ] Testes unitários dos repositórios:
+- [x] Testes unitários dos repositórios:
   - trocar a simulação do `pg` (que confere o texto do SQL) por `mockDeep<PrismaDb>()` do `vitest-mock-extended`;
   - verificar os argumentos: `organizationId` em todo `where`, `select` sem campos sensíveis, `isolationLevel: 'Serializable'` nas operações críticas.
 
 ### Etapa 4 — Better Auth com o adaptador Prisma
 
-- [ ] `auth.factory.ts`: `prismaAdapter(prisma, { provider: 'postgresql', transaction: true })` (confirmar o nome da opção de transação na versão instalada). Avaliar `advanced.database.joins: true`, que exige as relações no schema.
-- [ ] Rodar `pnpm auth:check`. Os hooks de autoria (`adapter.update`), o `runAsActor`, `input: false`/`returned: false` e o bloqueio `ACCOUNT_DELETED` não mudam e precisam continuar passando nos testes atuais.
-- [ ] Testes e2e de autenticação, convites e área do superusuário passando sem mudança no `openapi.json`.
+- [x] `auth.factory.ts`: `prismaAdapter(prisma, { provider: 'postgresql', transaction: true })` (confirmar o nome da opção de transação na versão instalada). Avaliar `advanced.database.joins: true`, que exige as relações no schema.
+- [x] Rodar `pnpm auth:check`. Os hooks de autoria (`adapter.update`), o `runAsActor`, `input: false`/`returned: false` e o bloqueio `ACCOUNT_DELETED` não mudam e precisam continuar passando nos testes atuais.
+- [x] Testes e2e de autenticação, convites e área do superusuário passando sem mudança no `openapi.json`.
 
 ### Etapa 5 — Ajustes do schema para o modelo nativo (migração `1_prisma_native`)
 
 Criar com `prisma migrate dev --create-only`, revisar o SQL e só então aplicar. Nada aqui apaga dados de negócio, mas há mudanças de tipo: **aplicar em produção só com autorização explícita**.
 
-- [ ] `user.role` → `UserRole`: SQL ajustado para `ALTER COLUMN ... TYPE "UserRole" USING role::"UserRole"`, não `DROP`/`ADD`. Remover `user_role_check`.
-- [ ] `superuser_audit_log.action` → `SuperuserAuditAction`, também com `USING` e convertendo cada valor atual (`organization.create`...) para o rótulo do enum no banco, que é o valor do `@map`.
-- [ ] IDs: `ALTER COLUMN id DROP DEFAULT` em todas as tabelas com `uuidv7()` (`images`, `user_images`, `tax_providers`, `tax_brands`, `superuser_audit_log`, `customers`, `customer_addresses`). Depois desta migração, nenhum objeto do banco usa `uuidv7()`.
-- [ ] Remover as colunas calculadas `images.key` e `user_images.key`, e com elas o índice único de `images.key` (a unicidade já vem do `id`). Acrescentar `version` nas duas tabelas.
-- [ ] Clientes:
+- [x] `user.role` → `UserRole`: SQL ajustado para `ALTER COLUMN ... TYPE "UserRole" USING role::"UserRole"`, não `DROP`/`ADD`. Remover `user_role_check`.
+- [x] `superuser_audit_log.action` → `SuperuserAuditAction`, também com `USING` e convertendo cada valor atual (`organization.create`...) para o rótulo do enum no banco, que é o valor do `@map`.
+- [x] IDs: `ALTER COLUMN id DROP DEFAULT` em todas as tabelas com `uuidv7()` (`images`, `user_images`, `tax_providers`, `tax_brands`, `superuser_audit_log`, `customers`, `customer_addresses`). Depois desta migração, nenhum objeto do banco usa `uuidv7()`.
+- [x] Remover as colunas calculadas `images.key` e `user_images.key`, e com elas o índice único de `images.key` (a unicidade já vem do `id`). Acrescentar `version` nas duas tabelas.
+- [x] Clientes:
   - acrescentar `search_name` e preencher na migração com `lower(unaccent(name))`;
   - em seguida, `NOT NULL` e `drop extension unaccent`;
   - teste de integração comparando o preenchimento do SQL com o `normalizeSearch` em nomes com acentos e cedilha.
-- [ ] Testes de integração (testcontainers):
+- [x] Testes de integração (testcontainers):
   - cada CHECK recusa um valor inválido;
   - o índice parcial aceita CPF repetido após exclusão lógica;
   - a FK composta recusa bandeira com provedor de outra empresa;
@@ -210,28 +212,45 @@ Criar com `prisma migrate dev --create-only`, revisar o SQL e só então aplicar
 
 ### Etapa 6 — Remoção do Drizzle
 
-- [ ] Remover `drizzle-orm`, `drizzle-kit` e `@better-auth/drizzle-adapter`, além de `drizzle.config.ts`, `src/shared/database/schemas/`, `DatabaseService` e os scripts antigos.
-- [ ] Remover a pasta `drizzle/`. O histórico fica no Git, e a linha de base `0_init` passa a ser o ponto de partida.
-- [ ] Remover `drizzle.__drizzle_migrations` de cada banco. É uma ação destrutiva: **só com autorização explícita**, executada pelo usuário e documentada no README.
-- [ ] _Squash_ da linha de base, para dispensar o PostgreSQL 18. Depois de `1_prisma_native` aplicada em todos os ambientes:
+- [x] Remover `drizzle-orm`, `drizzle-kit` e `@better-auth/drizzle-adapter`, além de `drizzle.config.ts`, `src/shared/database/schemas/`, `DatabaseService` e os scripts antigos.
+- [x] Remover a pasta `drizzle/`. O histórico fica no Git, e a linha de base `0_init` passa a ser o ponto de partida.
+- [ ] Remover `drizzle.__drizzle_migrations` de cada banco. É uma ação destrutiva: **só com autorização explícita**, executada pelo usuário e documentada no README. **Pendente (ação do usuário).**
+- [ ] _Squash_ da linha de base, para dispensar o PostgreSQL 18. Depois de `1_prisma_native` aplicada em todos os ambientes: **Pendente:** só depois que `1_prisma_native` estiver aplicada em todos os ambientes.
   - gerar a nova `0_init` com `prisma migrate diff --from-empty --to-schema prisma/schema --script`, mais as CHECK;
   - remover as migrações antigas;
   - rodar `prisma migrate resolve --applied 0_init` em cada ambiente (ação do usuário, documentada no README).
   - A nova linha de base não tem `uuidv7()`, colunas calculadas nem `unaccent`.
-- [ ] Testes de integração na imagem de PostgreSQL mais antiga que o projeto aceitar (a mínima da matriz de bancos do Prisma 7, definida nesta etapa) e no 18. Fixar essa versão como requisito.
-- [ ] `grep -rnE '\$queryRaw|\$executeRaw|Prisma\.sql|queryRawUnsafe|drizzle' src test` e `grep -rn 'uuidv7()' prisma` sem resultados.
+- [ ] Testes de integração na imagem de PostgreSQL mais antiga que o projeto aceitar (a mínima da matriz de bancos do Prisma 7, definida nesta etapa) e no 18. Fixar essa versão como requisito. **Pendente:** depende do _squash_; até lá a linha de base exige o PostgreSQL 18.
+- [x] `grep -rnE '\$queryRaw|\$executeRaw|Prisma\.sql|queryRawUnsafe|drizzle' src test` sem resultados. O `grep -rn 'uuidv7()' prisma` ainda encontra a linha de base `0_init` e a remoção dos defaults em `1_prisma_native`; zera no _squash_.
 
 ### Etapa 7 — Documentação
 
-- [ ] `backend-nestjs/AGENTS.md`:
+- [x] `backend-nestjs/AGENTS.md`:
   - reescrever a seção "Banco de dados" para o Prisma: schema em vários arquivos, `@map`, o fluxo `--create-only` → revisão → `migrate dev`, CHECK só na migração e comentadas no modelo, proibição de SQL cru em `src/`, `runSerializable`/`lockRow` e `timeout` explícito nas transações;
   - atualizar "Imagens": o ID (UUIDv7) é gerado pelo Prisma Client, e a chave vem da extensão `result`, não mais de coluna calculada. A regra "não gere o UUID na aplicação" deixa de valer; o registro `pending` continua inserido numa única instrução antes de assinar a URL;
   - atualizar o fluxo do Better Auth com `--adapter prisma`.
-- [ ] `AGENTS.md` da raiz: trocar "Drizzle, PostgreSQL 18+" por "Prisma, PostgreSQL <versão mínima>" no mapa do repositório.
-- [ ] `backend-nestjs/README.md`: requisito do PostgreSQL (sem "UUIDv7 nativo"), comandos do banco, linha de base e _squash_ (`migrate resolve`), referências do Prisma e do adaptador Better Auth. O `docker-compose.yml` pode continuar com `postgres:18-alpine`, que passa a ser só a versão recomendada.
-- [ ] Plano 04: trocar as menções a `uuidv7()`, colunas calculadas e `drizzle/` pelo estado novo, se ele ainda não tiver sido concluído.
-- [ ] Plano 03 (CI): `prisma generate` (pelo `postinstall`) e `prisma migrate diff --from-migrations prisma/migrations --to-schema prisma/schema --exit-code` para detectar schema sem migração.
-- [ ] Mover este plano para `temp-docs/history/` com `git mv`, com data e resultado no topo.
+- [x] `AGENTS.md` da raiz: trocar "Drizzle, PostgreSQL 18+" por "Prisma, PostgreSQL <versão mínima>" no mapa do repositório.
+- [x] `backend-nestjs/README.md`: requisito do PostgreSQL (sem "UUIDv7 nativo"), comandos do banco, linha de base e _squash_ (`migrate resolve`), referências do Prisma e do adaptador Better Auth. O `docker-compose.yml` pode continuar com `postgres:18-alpine`, que passa a ser só a versão recomendada.
+- [x] Plano 04: trocar as menções a `uuidv7()`, colunas calculadas e `drizzle/` pelo estado novo, se ele ainda não tiver sido concluído.
+- [ ] Plano 03 (CI): `prisma generate` (pelo `postinstall`) e `prisma migrate diff --from-migrations prisma/migrations --to-schema prisma/schema --exit-code` para detectar schema sem migração. **Registrado no plano 03**, que ainda não foi implementado.
+- [ ] Mover este plano para `temp-docs/history/` com `git mv`, com data e resultado no topo. **Pendente:** o plano fica aberto até as ações acima.
+
+## Desvios da implementação
+
+- **Chave das imagens por função, sem extensão `$extends`.** `companyImageKey`/`userImageKey` em `src/shared/storage/image-keys.ts`, aplicadas pelos repositórios (`StoredImage`, `StoredUserImage`). O `PrismaService` continua uma subclasse simples do `PrismaClient`, que o Better Auth e os testes usam sem tipos derivados de extensão.
+- **Sem coluna `version`.** O bloqueio por escrita usa um `update` sem alteração (`data: { userId }`), que bloqueia a linha do mesmo jeito sem coluna nova. Só `user_images` precisa dele; `images` não tem fluxo concorrente com o Better Auth. Não há helper `lockRow` genérico: o `lockImage` do repositório de fotos é o único caso.
+- **`runSerializable` em `src/shared/database/transactions.ts`**, junto com `PrismaTransaction` e `TRANSACTION_TIMEOUT_MS` (15 s). O conflito chega como `P2034` numa consulta ou como `DriverAdapterError` (`TransactionWriteConflict`) no `COMMIT`; `isWriteConflict` reconhece os dois.
+- **`nullIfNotFound` no lugar de `orNotFound`**, devolvendo `null`. Os services foram ajustados.
+- **`isUniqueViolation(error, modelo)`**: com o driver adapter, o `P2002` não traz `meta.target`, só `meta.modelName`. O CPF é o único índice único de `Customer`, então o modelo basta.
+- **Nomes de FKs e índices** passaram ao padrão do Prisma em `1_prisma_native`, com `ON UPDATE CASCADE` nas FKs (exceto a composta), para o `migrate diff` ficar vazio. A FK simples `tax_brands.provider_id` saiu: a composta já garante a referência.
+- **`1_prisma_native` em `BEGIN`/`COMMIT`**: o Prisma não envolve migrações em transação, e uma falha no meio deixaria o banco pela metade.
+- **Índice parcial na forma objeto** (`where: { deletedAt: null }`), sem `raw(...)`.
+- **`contains` não escapa `%` e `_`** (confirmado): `escapeLike` e `normalizeSearch` em `src/shared/database/search.ts`.
+- **Mocks sem `vitest-mock-extended`.** `createPrismaMock()` (`test/unit/prisma-mock.ts`) cria `vi.fn` sob demanda com um `Proxy` e executa `$transaction` com o próprio mock; `prismaError()` (`test/prisma-error.ts`) cria erros conhecidos.
+- **Sem `SHADOW_DATABASE_URL` nem `db:migrate:dev`.** O `migrate dev --create-only` cria e apaga o banco sombra sozinho quando o usuário do banco pode criar bancos; aplicar é sempre `db:migrate` (`migrate deploy`), para conferir o destino antes. `prisma generate` roda só no `postinstall` (e em `pnpm prisma:generate`).
+- **`log` padrão do Prisma**, sem eventos `query`; não há `log: ['warn', 'error']` explícito.
+- **Etapa B do plano 04, parte do PostgreSQL**, implementada aqui: `vitest.config.integration.ts`, `test/integration/` (restrições, concorrência, busca e seeds) e o script `test:integration`. Os testes de concorrência falham se o `Serializable` ou o bloqueio da foto forem retirados (verificado trocando-os temporariamente).
+- **Limitação aceita, como antes:** as rotas nativas do Better Auth para membros e a criação avulsa de bandeiras não usam `Serializable`.
 
 ## Decisões tomadas
 
