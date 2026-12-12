@@ -1,11 +1,12 @@
 "use client"
 
-import type { ComponentProps, ReactNode } from "react"
+import { useEffect, useState, type ComponentProps, type ReactNode } from "react"
 import { Controller, type UseFormReturn } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { useForm } from "react-hook-form"
 import { MapPin, UserRound } from "lucide-react"
 import { cn } from "cn"
+import { AnimatedHeight } from "@/components/ui/animated-height"
 import { Checkbox } from "@/components/ui/checkbox"
 import {
   Field,
@@ -30,6 +31,9 @@ import {
   emptyCustomerForm,
   type CustomerFormData,
 } from "../schemas"
+
+/** Duração do fade-out dos campos ao marcar Não informado, antes de removê-los. */
+const FIELDS_EXIT_MS = 200
 
 const stateItems = [
   { value: null, label: "UF" },
@@ -72,6 +76,17 @@ export function CustomerForm({
   const zipCode = form.watch("address.zipCode")
   const lookedUpZipCode = form.watch("address.lookedUpZipCode")
   const zipCodeLookup = useZipCodeLookup(form)
+  // Ao marcar Não informado, os campos ficam na tela durante o fade-out e só
+  // depois saem, para a altura da seção encolher em seguida.
+  const [showAddressFields, setShowAddressFields] = useState(!noAddress)
+  if (!noAddress && !showAddressFields) setShowAddressFields(true)
+  const leavingAddress = noAddress && showAddressFields
+  useEffect(() => {
+    if (!leavingAddress) return
+    // Timer, e não animationend: com movimento reduzido não há animação.
+    const timer = setTimeout(() => setShowAddressFields(false), FIELDS_EXIT_MS)
+    return () => clearTimeout(timer)
+  }, [leavingAddress])
   // Cidade e UF vêm do ViaCEP enquanto o CEP for o consultado.
   const locationLocked =
     zipCodeLookup.pending ||
@@ -167,237 +182,267 @@ export function CustomerForm({
                 : "Informe o CEP para preencher o endereço. Só o complemento é opcional."
           }
           headingLevel={headingLevel}
-          action={
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-              {!noAddress && (
-                <Controller
-                  control={form.control}
-                  name="address.foreign"
-                  render={({ field: { value, onChange } }) => (
-                    <label className="flex cursor-pointer items-center gap-2 text-sm font-medium">
-                      <Checkbox
-                        checked={value}
-                        onCheckedChange={(checked) => {
-                          onChange(checked)
-                          // CEP, UF e país não valem de um formato para o outro.
-                          zipCodeLookup.reset()
-                          for (const name of [
-                            "address.zipCode",
-                            "address.state",
-                            "address.country",
-                            "address.lookedUpZipCode",
-                          ] as const)
-                            form.setValue(name, "", { shouldDirty: true })
-                          form.clearErrors("address")
-                        }}
-                      />
-                      Estrangeiro
-                    </label>
-                  )}
-                />
-              )}
-              <Controller
-                control={form.control}
-                name="noAddress"
-                render={({ field: { value, onChange } }) => (
-                  <label className="flex cursor-pointer items-center gap-2 text-sm font-medium">
-                    <Checkbox
-                      checked={value}
-                      onCheckedChange={(checked) => {
-                        onChange(checked)
-                        // Sem endereço, os erros dos campos escondidos não valem mais.
-                        if (checked) form.clearErrors("address")
-                      }}
-                    />
-                    Não informado
-                  </label>
-                )}
-              />
-            </div>
-          }
         >
-          {!noAddress && (
-            <div className="grid gap-4 sm:grid-cols-15">
-              {foreign && (
-                <TextField
-                  className="sm:col-span-7"
-                  id={field("country")}
-                  label="País"
-                  error={errors.address?.country?.message}
-                  autoComplete="country-name"
-                  placeholder="Ex.: Portugal"
-                  {...form.register("address.country")}
-                />
-              )}
-              <Controller
-                control={form.control}
-                name="address.zipCode"
-                render={({
-                  field: { onChange, onBlur, ...rest },
-                  fieldState,
-                }) => (
-                  <TextField
-                    {...rest}
-                    className={foreign ? "sm:col-span-8" : "sm:col-span-6"}
-                    id={field("zip-code")}
-                    label={foreign ? "Código postal (opcional)" : "CEP"}
-                    error={fieldState.error?.message}
-                    description={
-                      zipCodeLookup.pending ? "Buscando o endereço…" : undefined
-                    }
-                    inputMode={foreign ? "text" : "numeric"}
-                    autoComplete="postal-code"
-                    placeholder={foreign ? undefined : "00000-000"}
-                    maxLength={foreign ? 20 : undefined}
-                    onChange={(event) =>
-                      onChange(
-                        foreign
-                          ? event.target.value
-                          : maskZipCode(event.target.value)
-                      )
-                    }
-                    onBlur={() => {
-                      onBlur()
-                      void zipCodeLookup.lookup()
+          {/* No corpo, e não em `action`, para ficar sempre abaixo do subtítulo. */}
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+            <Controller
+              control={form.control}
+              name="noAddress"
+              render={({ field: { value, onChange } }) => (
+                <label className="flex cursor-pointer items-center gap-2 text-sm font-medium">
+                  <Checkbox
+                    checked={value}
+                    onCheckedChange={(checked) => {
+                      onChange(checked)
+                      // Sem endereço, os erros dos campos escondidos não valem mais.
+                      if (checked) form.clearErrors("address")
                     }}
                   />
+                  Não informado
+                </label>
+              )}
+            />
+            {/*
+              Último da linha e sempre montado: com Não informado, só some com
+              um fade rápido, sem mover nada; nem foco nem leitor de tela o
+              alcançam enquanto oculto.
+            */}
+            <Controller
+              control={form.control}
+              name="address.foreign"
+              render={({ field: { value, onChange } }) => (
+                <label
+                  inert={noAddress}
+                  className={cn(
+                    "flex cursor-pointer items-center gap-2 text-sm font-medium transition-opacity motion-reduce:transition-none",
+                    noAddress
+                      ? "opacity-0 duration-150 ease-in"
+                      : "opacity-100 duration-200 ease-out"
+                  )}
+                >
+                  <Checkbox
+                    checked={value}
+                    onCheckedChange={(checked) => {
+                      onChange(checked)
+                      // CEP, UF e país não valem de um formato para o outro.
+                      zipCodeLookup.reset()
+                      for (const name of [
+                        "address.zipCode",
+                        "address.state",
+                        "address.country",
+                        "address.lookedUpZipCode",
+                      ] as const)
+                        form.setValue(name, "", { shouldDirty: true })
+                      form.clearErrors("address")
+                    }}
+                  />
+                  Estrangeiro
+                </label>
+              )}
+            />
+          </div>
+          {/*
+            A altura acompanha a troca de campos (Estrangeiro) e o recolhimento
+            (Não informado). A margem negativa com o padding evita que o
+            overflow-hidden da animação corte o anel de foco dos campos.
+          */}
+          <AnimatedHeight className="-m-1">
+            {showAddressFields && (
+              <div
+                // Nova chave ao trocar Brasil/exterior: os campos entram com fade.
+                key={foreign ? "exterior" : "brasil"}
+                // Saindo, os campos não recebem foco nem cliques.
+                inert={leavingAddress}
+                className={cn(
+                  "grid gap-4 p-1 motion-reduce:animate-none sm:grid-cols-15",
+                  leavingAddress
+                    ? "animate-out duration-200 ease-in fade-out-0 fill-mode-forwards"
+                    : "animate-in duration-300 ease-out fade-in-0"
                 )}
-              />
-              <TextField
-                className="sm:col-span-9"
-                id={field("street")}
-                label="Logradouro"
-                error={errors.address?.street?.message}
-                autoComplete="address-line1"
-                placeholder="Rua, avenida…"
-                {...form.register("address.street")}
-              />
-              <div className="grid gap-2 sm:col-span-6">
+              >
+                {foreign && (
+                  <TextField
+                    className="sm:col-span-7"
+                    id={field("country")}
+                    label="País"
+                    error={errors.address?.country?.message}
+                    autoComplete="country-name"
+                    placeholder="Ex.: Portugal"
+                    {...form.register("address.country")}
+                  />
+                )}
                 <Controller
                   control={form.control}
-                  name="address.number"
-                  render={({ field: { onChange, ...rest }, fieldState }) => (
+                  name="address.zipCode"
+                  render={({
+                    field: { onChange, onBlur, ...rest },
+                    fieldState,
+                  }) => (
                     <TextField
                       {...rest}
-                      id={field("number")}
-                      label="Número"
+                      className={foreign ? "sm:col-span-8" : "sm:col-span-6"}
+                      id={field("zip-code")}
+                      label={foreign ? "Código postal (opcional)" : "CEP"}
                       error={fieldState.error?.message}
-                      inputMode="numeric"
-                      maxLength={10}
-                      disabled={withoutNumber}
-                      placeholder={withoutNumber ? "S/N" : undefined}
-                      onChange={(event) =>
-                        onChange(onlyDigits(event.target.value).slice(0, 10))
+                      description={
+                        zipCodeLookup.pending
+                          ? "Buscando o endereço…"
+                          : undefined
                       }
+                      inputMode={foreign ? "text" : "numeric"}
+                      autoComplete="postal-code"
+                      placeholder={foreign ? undefined : "00000-000"}
+                      maxLength={foreign ? 20 : undefined}
+                      onChange={(event) =>
+                        onChange(
+                          foreign
+                            ? event.target.value
+                            : maskZipCode(event.target.value)
+                        )
+                      }
+                      onBlur={() => {
+                        onBlur()
+                        void zipCodeLookup.lookup()
+                      }}
                     />
                   )}
                 />
+                <TextField
+                  className="sm:col-span-9"
+                  id={field("street")}
+                  label="Logradouro"
+                  error={errors.address?.street?.message}
+                  autoComplete="address-line1"
+                  placeholder="Rua, avenida…"
+                  {...form.register("address.street")}
+                />
+                <div className="grid gap-2 sm:col-span-6">
+                  <Controller
+                    control={form.control}
+                    name="address.number"
+                    render={({ field: { onChange, ...rest }, fieldState }) => (
+                      <TextField
+                        {...rest}
+                        id={field("number")}
+                        label="Número"
+                        error={fieldState.error?.message}
+                        inputMode="numeric"
+                        maxLength={10}
+                        disabled={withoutNumber}
+                        placeholder={withoutNumber ? "S/N" : undefined}
+                        onChange={(event) =>
+                          onChange(onlyDigits(event.target.value).slice(0, 10))
+                        }
+                      />
+                    )}
+                  />
+                  <Controller
+                    control={form.control}
+                    name="address.withoutNumber"
+                    render={({ field: { value, onChange } }) => (
+                      <label className="flex cursor-pointer items-center gap-2 text-sm">
+                        <Checkbox
+                          checked={value}
+                          onCheckedChange={(checked) => {
+                            onChange(checked)
+                            if (!checked) return
+                            form.setValue("address.number", "", {
+                              shouldDirty: true,
+                            })
+                            form.clearErrors("address.number")
+                          }}
+                        />
+                        Sem número
+                      </label>
+                    )}
+                  />
+                </div>
+                <TextField
+                  className="sm:col-span-9"
+                  id={field("complement")}
+                  label="Complemento (opcional)"
+                  error={errors.address?.complement?.message}
+                  autoComplete="address-line2"
+                  placeholder="Apartamento, bloco…"
+                  {...form.register("address.complement")}
+                />
+                <TextField
+                  className={foreign ? "sm:col-span-6" : "sm:col-span-7"}
+                  id={field("district")}
+                  label={foreign ? "Bairro (opcional)" : "Bairro"}
+                  error={errors.address?.district?.message}
+                  {...form.register("address.district")}
+                />
+                {/* Controller, e não register: campo desativado mantém o valor no envio. */}
                 <Controller
                   control={form.control}
-                  name="address.withoutNumber"
-                  render={({ field: { value, onChange } }) => (
-                    <label className="flex cursor-pointer items-center gap-2 text-sm">
-                      <Checkbox
-                        checked={value}
-                        onCheckedChange={(checked) => {
-                          onChange(checked)
-                          if (!checked) return
-                          form.setValue("address.number", "", {
-                            shouldDirty: true,
-                          })
-                          form.clearErrors("address.number")
-                        }}
-                      />
-                      Sem número
-                    </label>
+                  name="address.city"
+                  render={({ field: { ref, ...rest }, fieldState }) => (
+                    <TextField
+                      {...rest}
+                      ref={ref}
+                      className={foreign ? "sm:col-span-8" : "sm:col-span-5"}
+                      id={field("city")}
+                      label="Cidade"
+                      error={fieldState.error?.message}
+                      autoComplete="address-level2"
+                      disabled={!foreign && locationLocked}
+                    />
                   )}
                 />
-              </div>
-              <TextField
-                className="sm:col-span-9"
-                id={field("complement")}
-                label="Complemento (opcional)"
-                error={errors.address?.complement?.message}
-                autoComplete="address-line2"
-                placeholder="Apartamento, bloco…"
-                {...form.register("address.complement")}
-              />
-              <TextField
-                className={foreign ? "sm:col-span-6" : "sm:col-span-7"}
-                id={field("district")}
-                label={foreign ? "Bairro (opcional)" : "Bairro"}
-                error={errors.address?.district?.message}
-                {...form.register("address.district")}
-              />
-              {/* Controller, e não register: campo desativado mantém o valor no envio. */}
-              <Controller
-                control={form.control}
-                name="address.city"
-                render={({ field: { ref, ...rest }, fieldState }) => (
+                {foreign ? (
                   <TextField
-                    {...rest}
-                    ref={ref}
-                    className={foreign ? "sm:col-span-8" : "sm:col-span-5"}
-                    id={field("city")}
-                    label="Cidade"
-                    error={fieldState.error?.message}
-                    autoComplete="address-level2"
-                    disabled={!foreign && locationLocked}
+                    className="sm:col-span-7"
+                    id={field("state")}
+                    label="Estado/Província (opcional)"
+                    error={errors.address?.state?.message}
+                    autoComplete="address-level1"
+                    {...form.register("address.state")}
+                  />
+                ) : (
+                  <Controller
+                    control={form.control}
+                    name="address.state"
+                    render={({
+                      field: { value, onChange, onBlur },
+                      fieldState,
+                    }) => (
+                      <Field className="sm:col-span-3">
+                        <FieldLabel htmlFor={field("state")}>UF</FieldLabel>
+                        <Select
+                          items={stateItems}
+                          value={value || null}
+                          disabled={locationLocked}
+                          onValueChange={(next) => onChange(next ?? "")}
+                        >
+                          <SelectTrigger
+                            id={field("state")}
+                            className="w-full shadow-none"
+                            aria-invalid={!!fieldState.error}
+                            aria-describedby={`${field("state")}-error`}
+                            onBlur={onBlur}
+                          >
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent alignItemWithTrigger={false}>
+                            {BRAZILIAN_STATES.map((state) => (
+                              <SelectItem key={state} value={state}>
+                                {state}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                        <FieldError
+                          id={`${field("state")}-error`}
+                          errors={[fieldState.error]}
+                        />
+                      </Field>
+                    )}
                   />
                 )}
-              />
-              {foreign ? (
-                <TextField
-                  className="sm:col-span-7"
-                  id={field("state")}
-                  label="Estado/Província (opcional)"
-                  error={errors.address?.state?.message}
-                  autoComplete="address-level1"
-                  {...form.register("address.state")}
-                />
-              ) : (
-                <Controller
-                  control={form.control}
-                  name="address.state"
-                  render={({
-                    field: { value, onChange, onBlur },
-                    fieldState,
-                  }) => (
-                    <Field className="sm:col-span-3">
-                      <FieldLabel htmlFor={field("state")}>UF</FieldLabel>
-                      <Select
-                        items={stateItems}
-                        value={value || null}
-                        disabled={locationLocked}
-                        onValueChange={(next) => onChange(next ?? "")}
-                      >
-                        <SelectTrigger
-                          id={field("state")}
-                          className="w-full shadow-none"
-                          aria-invalid={!!fieldState.error}
-                          aria-describedby={`${field("state")}-error`}
-                          onBlur={onBlur}
-                        >
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent alignItemWithTrigger={false}>
-                          {BRAZILIAN_STATES.map((state) => (
-                            <SelectItem key={state} value={state}>
-                              {state}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                      <FieldError
-                        id={`${field("state")}-error`}
-                        errors={[fieldState.error]}
-                      />
-                    </Field>
-                  )}
-                />
-              )}
-            </div>
-          )}
+              </div>
+            )}
+          </AnimatedHeight>
         </SectionCard>
       </fieldset>
     </form>
