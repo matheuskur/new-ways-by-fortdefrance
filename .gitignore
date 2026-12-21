@@ -1,1 +1,4 @@
 node_modules/
+
+# Respostas de APIs externas consultadas no planejamento (dados reais)
+temp-docs/consultas-placa/
