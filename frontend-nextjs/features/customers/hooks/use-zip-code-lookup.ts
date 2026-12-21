@@ -24,10 +24,16 @@ export function useZipCodeLookup(form: UseFormReturn<CustomerFormData>) {
 
   useEffect(() => () => controller.current?.abort(), [])
 
-  async function lookup() {
+  /** `force` consulta de novo o mesmo CEP (lupa ao lado do campo). */
+  async function lookup(force = false) {
     const { foreign, zipCode } = form.getValues("address")
     const digits = onlyDigits(zipCode)
-    if (foreign || digits.length !== 8 || digits === lastQueried.current) return
+    if (
+      foreign ||
+      digits.length !== 8 ||
+      (!force && digits === lastQueried.current)
+    )
+      return
     lastQueried.current = digits
 
     controller.current?.abort()

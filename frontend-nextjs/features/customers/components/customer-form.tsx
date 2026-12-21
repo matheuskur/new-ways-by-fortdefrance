@@ -4,7 +4,7 @@ import { useEffect, useState, type ComponentProps, type ReactNode } from "react"
 import { Controller, type UseFormReturn } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { useForm } from "react-hook-form"
-import { MapPin, UserRound } from "lucide-react"
+import { MapPin, Search, UserRound } from "lucide-react"
 import { cn } from "cn"
 import { AnimatedHeight } from "@/components/ui/animated-height"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -14,6 +14,7 @@ import {
   FieldError,
   FieldLabel,
 } from "@/components/ui/field"
+import { IconButton } from "@/components/ui/icon-button"
 import { Input } from "@/components/ui/input"
 import { SectionCard } from "@/components/ui/section-card"
 import {
@@ -293,6 +294,26 @@ export function CustomerForm({
                       autoComplete="postal-code"
                       placeholder={foreign ? undefined : "00000-000"}
                       maxLength={foreign ? 20 : undefined}
+                      endAdornment={
+                        foreign ? undefined : (
+                          <IconButton
+                            type="button"
+                            variant="ghost"
+                            size="icon-xs"
+                            label="Buscar o endereço pelo CEP"
+                            tooltip="Buscar CEP"
+                            disabled={
+                              zipCodeLookup.pending ||
+                              onlyDigits(rest.value).length !== 8
+                            }
+                            // Mantém o foco no campo: sem blur, não há consulta dupla.
+                            onMouseDown={(event) => event.preventDefault()}
+                            onClick={() => void zipCodeLookup.lookup(true)}
+                          >
+                            <Search aria-hidden="true" />
+                          </IconButton>
+                        )
+                      }
                       onChange={(event) =>
                         onChange(
                           foreign
@@ -455,6 +476,7 @@ function TextField({
   label,
   error,
   description,
+  endAdornment,
   className,
   ...props
 }: Omit<ComponentProps<typeof Input>, "id"> & {
@@ -463,18 +485,33 @@ function TextField({
   error?: string
   /** Texto de apoio sob o campo, anunciado pelo leitor de tela. */
   description?: string
+  /** Botão dentro do campo, à direita (como a lupa do CEP). */
+  endAdornment?: ReactNode
 }) {
+  const input = (
+    <Input
+      id={id}
+      aria-invalid={!!error}
+      aria-describedby={
+        description ? `${id}-error ${id}-description` : `${id}-error`
+      }
+      className={endAdornment ? "pr-9" : undefined}
+      {...props}
+    />
+  )
   return (
     <Field className={cn(className)}>
       <FieldLabel htmlFor={id}>{label}</FieldLabel>
-      <Input
-        id={id}
-        aria-invalid={!!error}
-        aria-describedby={
-          description ? `${id}-error ${id}-description` : `${id}-error`
-        }
-        {...props}
-      />
+      {endAdornment ? (
+        <div className="relative">
+          {input}
+          <div className="absolute inset-y-0 right-1.5 flex items-center">
+            {endAdornment}
+          </div>
+        </div>
+      ) : (
+        input
+      )}
       {description && (
         <FieldDescription id={`${id}-description`} aria-live="polite">
           {description}
