@@ -8,14 +8,14 @@ Ideias registradas como "fora do escopo" nos planos, em TODOs do código e nos p
 
 - Consultar o ViaCEP pelo backend (hoje a consulta é feita direto do navegador), se for preciso cache, limite de uso ou validar a cidade com o código do IBGE.
 - Obter a data de nascimento pelo CPF.
-- Vincular clientes a ordens de serviço e veículos.
 - Importar e exportar clientes em lote.
 - Restaurar clientes excluídos pela tela.
 
 ## Ordens de serviço
 
-- Sistema de ordens de serviço (OS).
-- Ligar os indicadores "Entradas hoje" e "Saídas hoje" da sidebar às OS (TODO em `sidebar-daily-indicators.tsx`).
+Planejadas em 14 (veículos, OS e configurações da OS, incluindo os indicadores "Entradas hoje" e "Saídas hoje" da sidebar) e 15 (PDF). As evoluções de cada uma estão no próprio plano.
+
+- Imagens do veículo na OS: plano 16, incompleto (adiado em 20/12/2026; precisa de revisão antes de ser implementado).
 
 ## Superusuário e segurança
 
