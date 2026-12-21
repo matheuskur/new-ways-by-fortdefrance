@@ -19,7 +19,7 @@ O plano também cria a aba **Ordens de serviço** nas configurações. Nela, a e
 
   Os valores iniciais também vêm do `src/prisma/seed.ts` antigo. As categorias de foto não entram.
 - **PDF:** `zexperiments/frontend-next-old/src/app/(pdf)/_reference/os/pdf/` (plano 15).
-- **A interface é nova:** nada das telas antigas é reaproveitado.
+- **A interface é nova:** nada das telas antigas é reaproveitado, com uma exceção pedida pelo usuário (20/12/2026): o **seletor de situação** do frontend antigo (`fortdefrance-frontend/src/app/(private)/os/pesquisa/_components/service-order-phase-actions.tsx` e `components/service-order-status-badge.tsx`) é a base do `ServiceOrderStatusDialog` (ver "Seletor de situação"). Nada mais do frontend antigo entra.
 - **Imagens do veículo:** adiadas pelo usuário em 20/12/2026; o plano 16 está marcado como incompleto e precisa de revisão antes de ser implementado.
 
 ## Decisões do usuário
@@ -29,11 +29,16 @@ O plano também cria a aba **Ordens de serviço** nas configurações. Nela, a e
 - **O formato da placa não é gravado** (20/12/2026). Ele é reconhecido pelo texto da placa.
 - **Configurações da OS editáveis pela empresa**, numa aba própria das configurações, neste plano (20/12/2026).
 - **O modo da APIBrasil** (desativado, homologação ou produção) é escolhido nessa aba (20/12/2026).
-- **Aviso aos superusuários** quando os créditos da APIBrasil acabam (19/12/2026).
+- **Aviso aos superusuários** quando os créditos da APIBrasil acabam (19/12/2026) e quando o saldo fica abaixo de R$ 10,00 (20/12/2026).
 - **Sistemas externos cadastrados nas configurações** (20/12/2026): o sistema padrão é escolhido num menu que tem a opção **Cadastrar novo**.
 - **Pacotes de itens de Executar neste plano** (20/12/2026).
 - **Numeração interna sequencial** (20/12/2026): a chave da OS é `(organization_id, id)`, com `id` inteiro sequencial por empresa.
 - **Clientes pessoa jurídica** num plano anterior, o 13a (20/12/2026).
+- **Controles e checklist de revisão editáveis** nas configurações, com incluir, editar, remover e reordenar (20/12/2026).
+- **Toda lista ordenada é arrastável** com o mesmo padrão de animação e usabilidade da lista de grupos das taxas (`sortable-brand-list.tsx`), extraído para um componente comum (20/12/2026). Ver "Listas arrastáveis".
+- **Seletor de situação baseado no do sistema antigo** (20/12/2026), única peça do frontend antigo reaproveitada.
+- **Vários layouts de pátio** (20/12/2026): o plano implementa cinco, lado a lado, para o usuário escolher um depois; os demais são removidos. A busca de OS fica numa aba **Pesquisa** própria, em tabela convencional.
+- **A placa aparece desenhada como no PDF** (Mercosul ou antiga) na pesquisa de OS e em todas as telas (20/12/2026).
 
 ## Glossário
 
@@ -415,6 +420,7 @@ O cliente é infraestrutura reutilizável, porque a APIBrasil tem outras consult
 | `APIBRASIL_TIMEOUT_MS`       | `15000`                                        | De 10.000 a 30.000                                            |
 | `APIBRASIL_BASE_URL`         | `https://gateway.apibrasil.io/api/v2`          | HTTPS                                                         |
 | `PLATE_LOOKUP_DAILY_LIMIT`   | `100`                                          | Consultas pagas por empresa e por dia                         |
+| `APIBRASIL_LOW_BALANCE`      | `10,00`                                        | Saldo em reais (vírgula ou ponto) abaixo do qual os superusuários são avisados; `0` desliga o aviso |
 
 ### Uso no domínio — `src/modules/vehicles/plate-lookup.service.ts`
 
@@ -439,27 +445,43 @@ O cliente é infraestrutura reutilizável, porque a APIBrasil tem outras consult
 - **Rota:** `POST /vehicles/plate-lookup` `{ plate, refresh? }`, que devolve os campos do formulário e `source` (`cache`, `api` ou `homolog`), sem custo nem saldo. Qualquer membro pode consultar. Com o modo `disabled`, responde `409 PLATE_LOOKUP_DISABLED`; a tela já não chama, porque lê o modo nas configurações.
 - **Saldo esgotado (402):** registra em log no nível `warn` e responde com a mensagem "Consulta de placa indisponível: créditos esgotados. Preencha os dados manualmente."
 
-### Aviso aos superusuários quando os créditos acabam
+### Aviso aos superusuários: saldo baixo e créditos esgotados
 
-Os créditos da APIBrasil são da conta do sistema, então quem recarrega é o superusuário. O primeiro 402 dispara um e-mail para todos os superusuários ativos; os seguintes não repetem o aviso até o saldo voltar.
+Os créditos da APIBrasil são da conta do sistema, então quem recarrega é o superusuário. Há dois avisos por e-mail para todos os superusuários ativos, cada um enviado uma vez até o saldo voltar:
 
-- **Registro do alerta:** tabela `external_service_alerts`, com `service` (`apibrasil`), `kind` (`credits_exhausted`), `opened_at`, `notified_at` e `resolved_at`, mais um único parcial `(service, kind) where resolved_at is null`.
+| `kind`              | Abre quando                                                                                          | Encerra quando                                                       |
+| ------------------- | ---------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
+| `credits_low`       | Uma consulta paga bem-sucedida devolve `balance` abaixo de `APIBRASIL_LOW_BALANCE` (R$ 10,00, cerca de 500 consultas a R$ 0,02) | Uma consulta paga bem-sucedida devolve `balance` igual ou acima do limite (houve recarga) |
+| `credits_exhausted` | O primeiro HTTP 402                                                                                  | A primeira consulta paga bem-sucedida depois dele                    |
+
+- **Saldo baixo (usuário, 20/12/2026):**
+  - o saldo é lido de `balance` com o `parseApiBrasilDecimal` (milésimos de real), e o limite, de `APIBRASIL_LOW_BALANCE`, com o mesmo conversor, na inicialização. Saldo que não converte não abre nem encerra o aviso;
+  - só a resposta paga conta: o cache não chama a API e não lê saldo, e a homologação fica de fora (ver abaixo);
+  - os dois avisos são independentes: com o saldo baixo já avisado, o 402 ainda envia o de esgotados. Uma recarga encerra os dois na mesma consulta;
+  - o saldo oscilando em volta do limite (recarga pequena seguida de consumo) pode reabrir o aviso; isso é aceito, porque cada reabertura exige uma recarga.
+
+- **Registro do alerta:** tabela `external_service_alerts`, com `service` (`apibrasil`), `kind` (`credits_low` ou `credits_exhausted`), `opened_at`, `notified_at` e `resolved_at`, mais um único parcial `(service, kind) where resolved_at is null`. O saldo do momento não é gravado no alerta: ele já está em `plate_lookups.balance_millis`.
   - Abrir o alerta é um `create`. Se der violação de único (`isUniqueViolation`), outra requisição já abriu o alerta e nada é enviado. Isso resolve a corrida entre vários 402 simultâneos sem `runSerializable`.
   - O alerta é do sistema, não de uma empresa: não tem `organization_id` nem autoria.
 - **Envio:**
   - **depois do commit**, fora de transação, como os outros e-mails do projeto;
   - destinatários de `SuperuserRepository.listActiveSuperusers()`, ou seja, papel `superuser`, e-mail confirmado e sem `deleted_at`;
-  - um e-mail por destinatário, sem expor os outros endereços, por um método novo, `SuperuserEmailsService.plateLookupCreditsExhausted`, e um template em `emails/superuser-email.templates.ts`;
+  - um e-mail por destinatário, sem expor os outros endereços, por dois métodos novos, `SuperuserEmailsService.plateLookupCreditsLow` e `plateLookupCreditsExhausted`, com os templates em `emails/superuser-email.templates.ts`;
   - grava `notified_at` depois do envio.
-  - Se o SMTP falhar, o alerta fica aberto sem `notified_at`, e o próximo 402 tenta enviar de novo, no máximo uma vez por hora.
-- **Conteúdo do e-mail:**
+  - Se o SMTP falhar, o alerta fica aberto sem `notified_at`, e o próximo evento do mesmo tipo (consulta paga com saldo baixo, ou 402) tenta enviar de novo, no máximo uma vez por hora.
+- **Conteúdo do e-mail de saldo baixo:**
+  - assunto "Créditos da consulta de placa acabando";
+  - o saldo informado pela API e o limite configurado ("Saldo de R$ 9,98, abaixo de R$ 10,00"), mais quantas consultas ele ainda cobre, pelo custo da última (`tax`);
+  - aviso de que, sem recarga, o cadastro de veículos passa a ser manual;
+  - link para o painel da APIBrasil (`https://app.apibrasil.io`).
+- **Conteúdo do e-mail de créditos esgotados:**
   - assunto "Créditos da consulta de placa esgotados";
   - data e hora do primeiro 402;
   - aviso de que o cadastro de veículos continua manual até a recarga;
-  - link para o painel da APIBrasil (`https://app.apibrasil.io`).
-  - Sem token, saldo, placa, empresa ou dados de cliente.
-- **Encerramento:** a primeira consulta paga que der certo depois disso grava `resolved_at`. Um esgotamento posterior abre um alerta novo e avisa de novo. A volta dos créditos não gera e-mail.
-- **Homologação** nunca abre alerta, para os testes não mandarem e-mail.
+  - o mesmo link.
+- Nos dois: sem token, placa, empresa ou dados de cliente. O saldo só aparece no de saldo baixo, porque é da conta do sistema e vai só para os superusuários.
+- **Encerramento:** grava `resolved_at` conforme a tabela acima. Um novo saldo baixo ou esgotamento depois disso abre um alerta novo e avisa de novo. A volta dos créditos não gera e-mail.
+- **Homologação** nunca abre nem encerra alerta, para os testes não mandarem e-mail. A resposta de homologação traz o saldo real da conta, mas ele é ignorado.
 - Dependência entre módulos: o módulo de veículos importa um provider pequeno do módulo de superusuário (`SuperuserNotificationsService`, com a lista de destinatários e o envio), em vez de acessar o repositório dele diretamente.
 
 ## Permissões
@@ -477,9 +499,10 @@ Os créditos da APIBrasil são da conta do sistema, então quem recarrega é o s
 | `GET /vehicles/by-plate/:plate`                       | Atalho da Nova OS: veículo, cliente e KM da última OS, ou 404                                   |
 | `POST /vehicles/plate-lookup`                         | Dados da placa pela APIBrasil, conforme o modo da empresa                                       |
 | `GET /vehicles/:id`                                   | Detalhe com o cliente e o KM da última OS                                                       |
-| `GET /vehicles/:id/service-orders?page=`              | Histórico de OS do veículo                                                                      |
+| `GET /vehicles/:id/service-orders?page=`              | Histórico de OS do veículo, do maior Nº de OS para o menor                                      |
 | `POST`/`PATCH`/`DELETE /vehicles/:id`                 | Cria, edita e exclui logicamente (excluir só sem OS aberta: `409 VEHICLE_HAS_OPEN_ORDER`)       |
-| `GET /service-orders?stage=&statusId=&search=&page=`  | Lista. `stage` = `open` (padrão), `delivered`, `canceled` ou `all`; `statusId` filtra por situação; busca por número da OS, placa, cliente, número externo e Prisma |
+| `GET /service-orders?stage=&statusId=&type=&enteredFrom=&enteredTo=&search=&sort=&order=&page=` | Pesquisa. `stage` = `open`, `delivered`, `canceled` ou `all` (padrão); `statusId` e `type` filtram; período pela data de entrada; busca por número da OS, placa (nos dois formatos), cliente, número externo e Prisma; `sort` = `number`, `entered` ou `closed`, com `order` = `asc` ou `desc`; **padrão: `number` decrescente** (a OS mais recente primeiro) |
+| `GET /service-orders/yard`                            | Pátio: todas as OS em aberto, sem paginação (limite de 500), só com os campos dos cartões (Prisma, número, placa, marca e modelo, cliente, tipo, situação, entrada) |
 | `GET /service-orders/prisma-numbers/available`        | Os 10 menores números de Prisma livres, para sugestão                                           |
 | `GET /service-orders/:id`                             | Detalhe pelo número interno (`:id` inteiro), com veículo, cliente, situação, sistema externo e as três listas de itens |
 | `POST /service-orders`                                | Cria (veículo, cliente, tipo, Prisma, KM, sistema e número externos, entrada e relato), na situação de entrada, e devolve o número |
@@ -508,20 +531,69 @@ Os créditos da APIBrasil são da conta do sistema, então quem recarrega é o s
 ### Navegação
 
 - Sidebar: **Ordens de Serviço** (ícone `ClipboardList`), logo depois de Início, e **Veículos** (ícone `Car`), depois de Clientes.
+- **Ordens de Serviço** tem as abas do cabeçalho (`header-tabs-config.ts`, variante `underline`) **Pátio** (`/ordens-de-servico`) e **Pesquisa** (`/ordens-de-servico/pesquisa`).
 - Os indicadores **Entradas hoje** e **Saídas hoje** da sidebar passam a ler `daily-summary`, com o React Query invalidado ao criar uma OS ou mudar a situação. Isso resolve o TODO de `sidebar-daily-indicators.tsx`. Clicar num indicador abre a lista filtrada.
 - Configurações ganham a aba **Ordens de serviço** (`/configuracoes/ordens-de-servico`) em `header-tabs-config.ts`, depois de Geral e Taxas.
 
+### Componentes comuns de exibição
+
+- **`VehiclePlateBadge`** — a placa desenhada **como no PDF** (`vehicle-plate.tsx.txt` do PDF antigo), em HTML e CSS:
+  - **Mercosul:** faixa azul no topo com "PLACA" e a bandeira do Brasil, corpo branco, borda preta e texto em negrito;
+  - **antiga:** faixa cinza com dois parafusos e "PLACA", corpo cinza (`#C8D1D4`), borda preta;
+  - texto com espaço depois do 3º caractere (`formatVehiclePlate`: "JCJ 1I81"), em fonte monoespaçada de largura fixa;
+  - as cores e proporções ficam em constantes de `features/vehicles/utils/plate.ts`, compartilhadas com o PDF do plano 15, para os dois não divergirem;
+  - tamanhos `sm` (linhas de tabela, cerca de 20 px de altura), `md` (cartões) e `lg` (cabeçalho do detalhe);
+  - `aria-label` com a placa por extenso e o formato ("Placa Mercosul JCJ1I81").
+- **`ServiceOrderStatusBadge`** — selo na cor da situação, com o texto em preto ou branco pela luminância da cor (a mesma conta de `getServiceOrderStatusColors` do antigo), cinza `#64748B` quando a cor é inválida.
+- **`ServiceOrderCardContent`** — peças reaproveitadas pelos layouts: Prisma, número da OS, placa, marca e modelo, cliente, tipo, situação e tempo no pátio ("há 3 dias", com o tom mudando a partir de 3 e de 7 dias).
+
+### Seletor de situação — `ServiceOrderStatusDialog`
+
+Baseado no `ServiceOrderPhaseDialog` do frontend antigo, adaptado às regras deste plano:
+
+- Botão **Mudar situação** (ícone `ArrowLeftRight`), que abre um diálogo com a descrição "Selecione a nova situação da OS 0042. A alteração é aplicada na hora.".
+- Uma lista de botões, um por situação, **na ordem configurada**. Cada botão tem:
+  - à esquerda, um quadrado com a posição da situação, pintado com a cor dela (texto pela luminância);
+  - o nome da situação;
+  - na atual, borda de destaque, `aria-current="step"` e "Atual" à direita.
+- Clicar numa situação aplica na hora, com toast ("Situação da OS 0042 alterada para AGUARDANDO PEÇA"), e fecha o diálogo. Exceções, que pedem confirmação antes:
+  - a de **entrega** abre um `ConfirmDialog` `info` com a data e hora de saída, editável;
+  - a de **cancelamento** pede confirmação `warning`;
+  - voltar a uma situação aberta com o Prisma ocupado mostra o erro com o link para a OS que o usa.
+- Durante a gravação, os botões ficam desativados. Em erro, toast e o diálogo continua aberto.
+- Usado no detalhe da OS, nos cartões de todos os layouts do pátio (menu do cartão) e na coluna de ações da pesquisa.
+
 ### Pátio — `/ordens-de-servico`
 
-A tela principal é o pátio: o que está na oficina agora.
+O pátio mostra o que está na oficina agora: só as OS **em aberto** (`GET /service-orders/yard`), sem paginação. Busca rápida (placa, número da OS, Prisma, cliente) e chips das situações filtram na própria tela, sem nova consulta, com estado na URL (`?situacao=&busca=`).
 
-- Filtro segmentado **Em aberto · Entregues · Canceladas · Todas**, chips das situações configuradas (com a cor de cada uma) e busca (número da OS, placa, cliente, número externo, Prisma), tudo na URL (`?etapa=&situacao=&busca=&pagina=`).
-- **Em aberto** aparece como grade de cartões, ordenada pelo Prisma. Cada cartão mostra:
-  - o número do Prisma grande à esquerda (como no PDF) e o número da OS ("OS 0042") acima da placa;
-  - a placa em formato de placa (componente `VehiclePlateBadge`, com as versões Mercosul e antiga reconhecidas pelo texto);
-  - marca e modelo, cliente, selo do tipo (Normal, Rápida, Revisão), selo da situação na cor configurada e há quanto tempo o veículo entrou ("há 3 dias").
-- **Entregues**, **Canceladas** e **Todas** usam `DataTable` (número da OS, Prisma, número externo, placa, modelo, cliente, situação, entrada e saída), porque nelas o volume cresce.
-- Botão **Nova OS** no cabeçalho do `SectionCard`. Estado vazio com o mesmo atalho.
+**Escolha do layout (temporária).** O usuário escolhe o layout definitivo depois de usar os cinco. Até lá:
+
+- um seletor **Layout** no cabeçalho do `SectionCard` (menu com o nome e um ícone de cada) troca entre eles, com `?layout=` na URL e a última escolha guardada no navegador por usuário;
+- os cinco usam os mesmos dados, o mesmo `ServiceOrderStatusDialog` e as mesmas peças de `ServiceOrderCardContent`; só a organização e o estilo mudam;
+- cada um fica em `features/service-orders/components/yard/<nome>-yard.tsx`, para o descarte ser só apagar arquivos;
+- depois da escolha, os outros quatro e o seletor saem (tarefa própria abaixo).
+
+| Layout | Organização | Estilo | Bom para |
+| ------ | ----------- | ------ | -------- |
+| **1. Cartões por Prisma** (`prisma-cards`) | Grade de cartões ordenada pelo Prisma | Cartões médios: Prisma grande à esquerda (como no PDF), OS acima da placa `md`, marca e modelo, cliente, selos de tipo e situação, tempo no pátio | Visão geral no desktop e no celular |
+| **2. Quadro por situação** (`status-board`) | Colunas por situação, na ordem configurada, com contagem no topo; rolagem horizontal | Kanban: cartões compactos (Prisma, placa `sm`, modelo, tempo), faixa da cor da situação no topo da coluna. Mudar de situação pelo menu do cartão, sem arrastar entre colunas (evita mudar situação por engano) | Acompanhar o fluxo do trabalho |
+| **3. Mapa de Prismas** (`prisma-map`) | Grade fixa de vagas numeradas de 1 até o maior Prisma em uso (mínimo 20), como as placas penduradas na oficina | Vaga ocupada: número grande, placa `sm` e borda/fundo na cor da situação. Vaga livre: tracejada e esmaecida, com o atalho **Nova OS com este Prisma** | Saber de relance quais Prismas estão livres e onde está cada carro |
+| **4. Lista agrupada por situação** (`status-list`) | Linhas densas agrupadas sob cabeçalhos de situação (cor, nome, contagem), recolhíveis | Uma linha por OS: Prisma, OS, placa `sm`, marca e modelo, cliente, tipo, tempo no pátio e ações | Muitas OS abertas; monitor ou TV da oficina |
+| **5. Por tempo no pátio** (`dwell-time`) | Faixas "Entraram hoje", "1 a 2 dias", "3 a 7 dias" e "Mais de 7 dias", da mais antiga para a mais nova | Cartões médios; as faixas de 3 a 7 e de mais de 7 dias com cabeçalho em tom de alerta (âmbar e vermelho) | Achar o que está parado há muito tempo |
+
+- **Comum aos cinco:** clicar no cartão ou na linha abre o detalhe; o menu de cada OS tem **Mudar situação** e **Imprimir** (plano 15). Botão **Nova OS** no cabeçalho e estado vazio com o mesmo atalho.
+- **Celular:** o quadro (2) rola na horizontal com uma coluna por tela; o mapa (3) reduz as vagas a 4 por linha; os demais viram uma coluna.
+- **Movimento:** troca de layout e filtros com a mesma transição de opacidade do modal de clientes (`animate-in fade-in-0`, com `motion-reduce`).
+
+### Pesquisa — `/ordens-de-servico/pesquisa`
+
+Tabela convencional (`DataTable`) com todas as OS, para achar qualquer uma, aberta ou não.
+
+- **Filtros na URL:** etapa (**Em aberto · Entregues · Canceladas · Todas**, padrão Todas), situação (menu com as cores), tipo, período de entrada e busca (número da OS, placa nos dois formatos, cliente, número externo e Prisma), com `?etapa=&situacao=&tipo=&de=&ate=&busca=&pagina=`. A busca dispara pela lupa ou pelo Enter, como em Clientes.
+- **Colunas:** OS ("0042"), Prisma, número externo com o rótulo do sistema, **placa desenhada (`VehiclePlateBadge` `sm`)**, marca e modelo, cliente, tipo, situação (selo), entrada e saída. **Ordenação padrão: Nº da OS, do maior (mais recente) para o menor** (usuário, 20/12/2026). Clicar no cabeçalho de OS, entrada ou saída inverte ou troca a ordenação, que fica na URL (`?ordem=`); sem ela, volta ao padrão.
+- **Ações por linha:** abrir, **Mudar situação** (`ServiceOrderStatusDialog`) e imprimir.
+- Paginação no servidor (`GET /service-orders`), estado vazio e erro como nas outras tabelas.
 
 ### Nova OS — `/ordens-de-servico/nova`
 
@@ -544,10 +616,10 @@ Ao salvar: toast com o número gerado ("OS 0042 criada") e redirecionamento ao d
 
 ### Detalhe da OS — `/ordens-de-servico/[id]`
 
-- `PageHeader` com "OS 0042" no título, o Prisma em destaque, a placa, marca e modelo e o selo da situação.
+- `PageHeader` com "OS 0042" no título, o Prisma em destaque, a placa (`VehiclePlateBadge` `lg`), marca e modelo e o selo da situação.
 - Ações:
   - **Imprimir** (plano 15);
-  - **seletor de situação**: menu com as situações na ordem configurada e as cores. Escolher a situação de entrega abre um `ConfirmDialog` `info` com a data e hora de saída editável. A de cancelamento pede confirmação `warning`. Voltar a uma situação aberta avisa se o Prisma estiver ocupado;
+  - **Mudar situação** (`ServiceOrderStatusDialog`, ver acima);
   - menu com **Excluir** (`destructive`, só para `owner`/`admin`).
 - Layout em duas colunas no desktop e uma no celular:
   - **Principal:** os `SectionCard` **Relato do cliente**, **A orçar** e **Executar**, cada um com o editor de itens;
@@ -563,14 +635,14 @@ Ao salvar: toast com o número gerado ("OS 0042 criada") e redirecionamento ao d
 - linhas numeradas como no PDF (1, 2…); a numeração acompanha a ordem e é refeita ao mover ou remover;
 - descrição em `Textarea` de uma linha que cresce, exibida em maiúsculas;
 - seletor de categoria obrigatório (relato e executar), com as categorias não arquivadas na ordem configurada. Cada opção mostra uma prévia das colunas desabilitadas (`V S` ou `E Ped Sep Sis`, com as desabilitadas riscadas);
-- alça para arrastar (`@dnd-kit/sortable`, já instalado), com alternativa por teclado (subir e descer);
+- alça para arrastar, com o `SortableList` (ver "Listas arrastáveis"), mesmo padrão das taxas;
 - Enter na última linha cria outra, com a categoria da linha anterior; Backspace numa linha vazia a remove;
 - **"Mover para executar"** num item de *A orçar*: cria o item em Executar com a mesma descrição e pede a categoria;
 - **Adicionar pacote** (só no Executar): menu com os pacotes configurados; cada opção mostra quantos itens tem e, ao passar o mouse, a lista. Os itens entram no fim da lista, com a numeração continuada, e podem ser editados ou removidos um a um como qualquer item.
 
 ### Veículos — `/veiculos`
 
-- `DataTable` com busca na URL (placa, marca, modelo e chassi) e as colunas placa (como placa), marca e modelo, ano, cor, cliente da última OS, última entrada e as ações.
+- `DataTable` com busca na URL (placa, marca, modelo e chassi) e as colunas placa (`VehiclePlateBadge` `sm`), marca e modelo, ano, cor, cliente da última OS, última entrada e as ações.
 - O modal do cliente (plano 11) ganha a lista **Veículos** (`GET /vehicles?customerId=`), com o link para cada um.
 - O modal do veículo (`?veiculo=<id>`, carregado sob demanda) tem as abas:
   - **Dados:** formulário, o botão **Atualizar dados** (consulta de placa com `refresh`, só com a consulta ativa) e `EntityTimestamps`;
@@ -579,12 +651,27 @@ Ao salvar: toast com o número gerado ("OS 0042 criada") e redirecionamento ao d
 
 ### Configurações — `/configuracoes/ordens-de-servico`
 
-`PageHeader` da área de configurações e, abaixo, sete `SectionCard`, cada um com o próprio botão **Salvar** e aviso de alterações não salvas ao sair. Membros sem permissão veem tudo em modo leitura, com o aviso `info` do `ConfirmDialog` ao tentar editar.
+`PageHeader` da área de configurações e, abaixo, sete `SectionCard`, cada um com o próprio botão **Salvar** e aviso de alterações não salvas ao sair. Membros sem permissão veem tudo em modo leitura, com o aviso `info` do `ConfirmDialog` ao tentar editar, e sem as alças de arrastar.
+
+#### Listas arrastáveis — `SortableList`
+
+Todas as listas ordenadas (sistemas externos, situações, as duas sublistas de categorias, pacotes e os itens de cada pacote, as duas sublistas de controles, o checklist e o editor de itens da OS) usam o mesmo componente, extraído da lista de grupos das taxas (`app/(private)/configuracoes/taxas/_components/sortable-brand-list.tsx`) para `components/ui/sortable-list.tsx`. O comportamento é o de lá:
+
+- arraste só pela alça (`GripVertical` num `IconButton` com o rótulo "Arrastar <nome>"), com distância mínima de 6 px para não confundir com clique;
+- transição de 200 ms com `cubic-bezier(0.25, 1, 0.5, 1)` nos vizinhos e na soltura;
+- `DragOverlay` num portal (fora dos modais), com sombra que some durante a soltura (`is-dropping`) e cópia inerte da linha;
+- o lugar de origem fica com contorno tracejado e o conteúdo a 15% de opacidade;
+- anel de destaque (`animate-drop-ring`) na linha recém-solta;
+- cursor de arrastar no documento inteiro durante o arraste (`data-dragging-group`);
+- anúncios em português para leitores de tela e `motion-reduce` respeitado;
+- a nova ordem só vale ao salvar, com o aviso "Ordem alterada. Salve para confirmar.".
+
+O componente recebe os itens, a função que desenha a linha (a mesma usada no overlay), o rótulo da lista e `onReorder(ids)`. A lista das taxas passa a usá-lo, sem mudança visível. Novo em relação às taxas: o `KeyboardSensor` do dnd-kit (espaço para pegar, setas para mover), porque o editor de itens da OS é usado no balcão com o teclado; as taxas ganham o mesmo.
 
 1. **Sistemas externos**
    - **Sistema padrão:** menu com os sistemas ativos, a opção "Nenhum" e, no fim, **Cadastrar novo…**. Ela abre um diálogo pequeno com o nome e já seleciona o sistema criado como padrão.
    - Prévia "Aparece como: OS SINOS".
-   - Abaixo do menu, a lista dos sistemas, com renomear e remover. Remover um sistema em uso avisa que ele será arquivado.
+   - Abaixo do menu, a lista arrastável dos sistemas (ordem no menu), com renomear e remover. Remover um sistema em uso avisa que ele será arquivado.
 2. **Consulta de placa (APIBrasil)**
    - Botões segmentados **Desativada · Homologação · Produção**, cada um com uma linha de explicação (sem custo e manual; sem custo e com dados fictícios; R$ 0,02 por placa nova, com cache e limite de N por dia).
    - Avisos conforme o servidor: token ausente (opções desabilitadas) ou produção bloqueada neste ambiente.
@@ -599,15 +686,20 @@ Ao salvar: toast com o número gerado ("OS 0042 criada") e redirecionamento ao d
    - Cada linha tem o nome e as células desenhadas como no PDF (V, S ou E, Ped, Sep, Sis). Clicar numa célula deixa ela cinza, como sairá impressa.
    - As protegidas mostram um cadeado e não podem ser removidas. Remover uma categoria em uso avisa que ela será arquivada.
 5. **Pacotes de itens**
-   - Lista arrastável de pacotes (nome e quantidade de itens). Cada pacote abre um editor com os itens: o mesmo `ServiceOrderItemsEditor` da OS, no modo Executar, com categoria e descrição.
+   - Lista arrastável de pacotes (nome e quantidade de itens). Cada pacote abre um editor com os itens, também arrastáveis: o mesmo `ServiceOrderItemsEditor` da OS, no modo Executar, com categoria e descrição.
    - **Adicionar pacote** e remover com `ConfirmDialog` `destructive`, que avisa que as OS já criadas não mudam.
-6. **Controles**
-   - Duas sublistas, **Depois do relato** e **Depois do executar**, com rótulo e tipo (**Marcação** ou **Data**).
-   - Prévia das caixas como saem no PDF.
-7. **Checklist de revisão**
-   - Lista arrastável numerada R1, R2…
-   - Cada linha tem o rótulo, a ênfase (**Normal**, **Destaque** ou **Verificado no escritório**, já com o estilo aplicado) e o resultado (**OK / NÃO OK / NÃO POSSUI**, **Em branco** ou **Pergunta**, com o texto da pergunta).
-   - Aviso de que o checklist só sai nas OS de revisão.
+6. **Controles** — editáveis por completo:
+   - duas sublistas arrastáveis, **Depois do relato** e **Depois do executar**; a ordem é a da esquerda para a direita no PDF;
+   - cada linha tem o rótulo (editável na própria linha), o tipo (**Marcação** ou **Data**) e o menu com **Mover para depois do executar** (ou do relato) e **Remover**. Não há arrastar entre as sublistas: a troca de grupo é pelo menu, que põe o controle no fim da outra;
+   - **Adicionar controle** em cada sublista, com uma linha nova já em foco;
+   - remover pede confirmação `warning` (a mudança vale para todas as impressões, inclusive de OS antigas);
+   - prévia ao vivo das caixas como saem no PDF, abaixo de cada sublista.
+7. **Checklist de revisão** — editável por completo:
+   - lista arrastável numerada R1, R2…; a numeração acompanha a ordem durante o arraste;
+   - cada linha tem o rótulo (editável na própria linha), a ênfase (**Normal**, **Destaque** ou **Verificado no escritório**, já com o estilo aplicado no rótulo) e o resultado (**OK / NÃO OK / NÃO POSSUI**, **Em branco** ou **Pergunta**; esta abre o campo do texto da pergunta, obrigatório);
+   - **Adicionar item** no fim, com a linha nova em foco; **Remover** no menu da linha, com confirmação `warning`;
+   - **Restaurar padrão** recoloca os 32 itens iniciais, com confirmação `warning` (só aplica ao salvar);
+   - aviso de que o checklist só sai nas OS de revisão e de que reimprimir uma OS antiga usa o checklist atual.
 
 ## Tarefas
 
@@ -646,16 +738,19 @@ Ao salvar: toast com o número gerado ("OS 0042 criada") e redirecionamento ao d
   - Testes unitários: os três modos e a produção bloqueada.
   - e2e: permissões, isolamento do cache entre empresas, `PLATE_LOOKUP_DISABLED` e 503 sem token e sem créditos.
   - Integração: contagem do limite e nenhuma linha gravada em homologação.
-- [ ] Aviso de créditos esgotados:
+- [ ] Avisos de saldo baixo e de créditos esgotados:
   - tabela `external_service_alerts`, com o único parcial;
-  - `SuperuserNotificationsService` e o template do e-mail;
-  - abertura no 402, envio depois do commit, nova tentativa de hora em hora e encerramento na próxima consulta paga bem-sucedida;
-  - testes unitários: um único e-mail para vários 402, nenhum e-mail em homologação, novo envio depois de falha no SMTP e encerramento;
+  - `SuperuserNotificationsService` e os dois templates de e-mail;
+  - variável `APIBRASIL_LOW_BALANCE` em `env.ts` e `.env.example`;
+  - saldo baixo aberto pela consulta paga com `balance` abaixo do limite e encerrado pela que vier igual ou acima;
+  - esgotados aberto no 402 e encerrado na próxima consulta paga bem-sucedida;
+  - envio depois do commit e nova tentativa de hora em hora;
+  - testes unitários: um único e-mail por aviso em várias consultas seguidas, os dois avisos independentes, a recarga encerrando os dois, saldo exatamente no limite (não avisa), limite `0` desligando, saldo que não converte, cache e homologação sem aviso, novo envio depois de falha no SMTP;
   - teste de integração: único parcial em corrida.
 - [ ] Teste manual único em homologação (empresa com o modo `homolog`), registrando aqui a mensagem e o formato reais; depois, em produção, uma placa inexistente (R$ 0,02) para conhecer a resposta de erro.
 - [ ] Módulo `src/modules/service-orders/`:
   - OS, itens e mudança de situação com as regras de etapa;
-  - números de Prisma livres e resumo do dia;
+  - números de Prisma livres, resumo do dia, a rota do pátio (`yard`) e os filtros da pesquisa (tipo, período e ordenação);
   - número interno pelo contador, na mesma transação da criação;
   - sistema externo padrão na criação e conferência de que o sistema escolhido está ativo;
   - conferência de FKs da mesma empresa;
@@ -668,18 +763,24 @@ Ao salvar: toast com o número gerado ("OS 0042 criada") e redirecionamento ao d
 
 ### Frontend
 
-- [ ] `features/service-order-settings/`: schemas com `apiContract`, services, hooks (cache por usuário e empresa, invalidados ao salvar) e os componentes `ExternalSystemsSettings` (com `ExternalSystemSelect` e o diálogo **Cadastrar novo**), `PlateLookupSettings`, `StatusesEditor` (com `ColorPicker`), `ItemCategoriesEditor` (com `DisabledCellsToggle`), `ExecutePresetsEditor`, `ControlsEditor` e `ReviewChecklistEditor`.
+- [ ] `components/ui/sortable-list.tsx`, extraído de `sortable-brand-list.tsx` com o mesmo comportamento e o `KeyboardSensor`; a lista das taxas passa a usá-lo (conferir no navegador que nada muda nela).
+- [ ] `features/service-order-settings/`: schemas com `apiContract`, services, hooks (cache por usuário e empresa, invalidados ao salvar) e os componentes `ExternalSystemsSettings` (com `ExternalSystemSelect` e o diálogo **Cadastrar novo**), `PlateLookupSettings`, `StatusesEditor` (com `ColorPicker`), `ItemCategoriesEditor` (com `DisabledCellsToggle`), `ExecutePresetsEditor`, `ControlsEditor` (incluir, editar, remover, reordenar e trocar de grupo) e `ReviewChecklistEditor` (incluir, editar, remover, reordenar e restaurar o padrão), todos com o `SortableList`.
 - [ ] Aba `/configuracoes/ordens-de-servico` em `header-tabs-config.ts`, com `requireSession()` e `requireActiveOrganization()`.
-- [ ] `features/vehicles/`: schemas, services, hooks, `VehicleForm`, `VehicleDialog` (lazy), `VehiclePlateBadge`, `VehiclePlateInput` e `utils/plate.ts`.
-- [ ] `features/service-orders/`: schemas, services, hooks, `ServiceOrderItemsEditor` (com **Adicionar pacote**), `ServiceOrderCard`, `ServiceOrderTypeBadge`, `ServiceOrderStatusBadge`, `ServiceOrderStatusMenu`, `PrismaNumberInput`, `formatServiceOrderNumber` e o seletor de cliente (`CustomerCombobox`, que pode ir para `features/customers/`).
-- [ ] Rotas `(private)/ordens-de-servico` (pátio, `nova` e `[id]`) e `(private)/veiculos`.
+- [ ] `features/vehicles/`: schemas, services, hooks, `VehicleForm`, `VehicleDialog` (lazy), `VehiclePlateBadge` (desenho do PDF, três tamanhos), `VehiclePlateInput` e `utils/plate.ts` (com as cores e proporções compartilhadas com o PDF).
+- [ ] `features/service-orders/`: schemas, services, hooks, `ServiceOrderItemsEditor` (com **Adicionar pacote**), `ServiceOrderCard`, `ServiceOrderTypeBadge`, `ServiceOrderStatusBadge`, `ServiceOrderStatusDialog` (base no seletor antigo), `ServiceOrderCardContent`, `PrismaNumberInput`, `formatServiceOrderNumber` e o seletor de cliente (`CustomerCombobox`, que pode ir para `features/customers/`).
+- [ ] Rotas `(private)/ordens-de-servico` (pátio, `pesquisa`, `nova` e `[id]`), com as abas Pátio e Pesquisa, e `(private)/veiculos`.
+- [ ] Os cinco layouts do pátio em `features/service-orders/components/yard/` e o seletor temporário **Layout**.
+- [ ] Depois da escolha do usuário: remover os quatro layouts não escolhidos e o seletor, e registrar a escolha neste plano.
 - [ ] Itens na sidebar e indicadores diários ligados à API.
 - [ ] Testes em `test/vehicles.test.mjs`, `test/service-orders.test.mjs` e `test/service-order-settings.test.mjs`: placa (máscara, formatos e conversão), schemas, payload das listas, numeração dos itens e prévia das células desabilitadas.
 - [ ] Validação no navegador (desktop e celular):
   - cadastrar sistemas externos pelo menu e escolher o padrão; configurar as situações, as categorias, os pacotes, os controles e o checklist;
   - criar uma OS com veículo novo e cliente novo, com a consulta em homologação;
   - adicionar o pacote "Revisão" ao Executar, editar as listas e passar a OS pelas situações até a entrega;
-  - criar duas OS ao mesmo tempo em abas diferentes e conferir números distintos.
+  - criar duas OS ao mesmo tempo em abas diferentes e conferir números distintos;
+  - percorrer os cinco layouts do pátio com 0, 1 e 30 OS abertas, no desktop e no celular;
+  - reordenar por arraste e por teclado cada lista das configurações, salvar e recarregar;
+  - conferir a placa da pesquisa ao lado do PDF impresso, nos dois formatos.
 
 ### Documentação
 
@@ -705,5 +806,5 @@ Ao salvar: toast com o número gerado ("OS 0042 criada") e redirecionamento ao d
 - Toda empresa, nova ou existente, começa com os valores do projeto antigo, sem duplicar ao rodar o seed de novo.
 - Um membro registra a entrada de um veículo (novo ou já cadastrado) numa OS, edita relato, orçamento e execução, passa a OS pelas situações até a entrega e vê as entradas e saídas do dia na sidebar.
 - O Prisma não se repete entre as OS abertas da empresa, e o número externo não se repete no mesmo sistema, inclusive em corrida.
-- A consulta de placa respeita o modo da empresa. Quando os créditos acabam, os superusuários ativos recebem um único aviso por e-mail, e o cadastro de veículos continua funcionando manualmente.
+- A consulta de placa respeita o modo da empresa. Quando o saldo fica abaixo de R$ 10,00 e quando os créditos acabam, os superusuários ativos recebem um único aviso por e-mail de cada, e o cadastro de veículos continua funcionando manualmente.
 - Lint, typecheck, testes, e2e, integração e build passando nos dois projetos, com `openapi.json` e READMEs atualizados.
