@@ -20,6 +20,20 @@ export async function listCustomers(
   return customerListSchema.parse(response.data)
 }
 
+/**
+ * Id do cliente ativo da empresa com o CPF ou CNPJ exato (sem máscara), pela
+ * busca; `null` se não houver. Usado antes de consultar o CNPJ na Receita.
+ */
+export async function findCustomerIdByDocument(
+  document: string,
+  signal?: AbortSignal
+) {
+  const { customers } = await listCustomers(document, 0, signal)
+  return (
+    customers.find((customer) => customer.document === document)?.id ?? null
+  )
+}
+
 export async function getCustomer(id: string, signal?: AbortSignal) {
   const response = await api.get<unknown>(customerPath(id), { signal })
   return customerSchema.parse(response.data)

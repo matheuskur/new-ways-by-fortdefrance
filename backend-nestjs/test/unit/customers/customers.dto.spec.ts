@@ -14,8 +14,9 @@ const address = {
   state: 'RS',
 };
 const input = {
+  type: 'person',
   name: '  joão   da silva ',
-  cpf: '529.982.247-25',
+  document: '529.982.247-25',
   phone: '(51) 9 9617-4061',
   email: ' Joao.Silva@Exemplo.COM ',
   birthDate: '1990-05-20',
@@ -32,8 +33,9 @@ describe('customerInputSchema', () => {
 
   it('normaliza nome, documentos, e-mail e endereço antes de gravar', () => {
     expect(customerInputSchema.parse(input)).toEqual({
+      type: 'person',
       name: 'JOÃO DA SILVA',
-      cpf: '52998224725',
+      document: '52998224725',
       phone: '51996174061',
       email: 'joao.silva@exemplo.com',
       birthDate: '1990-05-20',
@@ -112,8 +114,8 @@ describe('customerInputSchema', () => {
   });
 
   it('recusa CPF inválido, repetido ou com letras', () => {
-    for (const cpf of ['529.982.247-24', '111.111.111-11', '5299822472', 'abc52998224725'])
-      expect(issues({ ...input, cpf })).toEqual(['cpf']);
+    for (const document of ['529.982.247-24', '111.111.111-11', '5299822472', 'abc52998224725'])
+      expect(issues({ ...input, document })).toEqual(['document']);
   });
 
   it('aceita só celular brasileiro com DDD válido e 9 na frente', () => {
@@ -145,6 +147,57 @@ describe('customerInputSchema', () => {
   it('recusa nome curto e campos desconhecidos, como a autoria', () => {
     expect(issues({ ...input, name: ' a ' })).toEqual(['name']);
     expect(issues({ ...input, createdBy: 'outro' })).toEqual(['']);
+  });
+});
+
+describe('customerInputSchema (pessoa jurídica)', () => {
+  const company = {
+    type: 'company',
+    name: ' marisete   de oliveira kur ',
+    document: '12.abc.345/01de-35',
+    tradeName: ' fort de france ',
+    stateRegistration: '096/0123456',
+    phone: '(51) 2121-6600',
+    email: '',
+    address: null,
+  };
+
+  it('normaliza CNPJ alfanumérico, nomes, inscrição estadual e fixo', () => {
+    expect(customerInputSchema.parse(company)).toEqual({
+      type: 'company',
+      name: 'MARISETE DE OLIVEIRA KUR',
+      document: '12ABC34501DE35',
+      tradeName: 'FORT DE FRANCE',
+      stateRegistration: '0960123456',
+      phone: '5121216600',
+      email: null,
+      address: null,
+    });
+    expect(
+      customerInputSchema.parse({ ...company, tradeName: '', stateRegistration: ' Isento ' }),
+    ).toMatchObject({ tradeName: null, stateRegistration: 'ISENTO' });
+    // Em branco, nula ou ausente: isenta.
+    for (const stateRegistration of ['', '  ', null, undefined])
+      expect(customerInputSchema.parse({ ...company, stateRegistration })).toMatchObject({
+        stateRegistration: 'ISENTO',
+      });
+    expect(customerInputSchema.parse({ ...company, phone: '(51) 9 9617-4061' }).phone).toBe(
+      '51996174061',
+    );
+  });
+
+  it('recusa CNPJ, inscrição estadual e telefone inválidos', () => {
+    for (const document of ['12.ABC.345/01DE-36', '11.111.111/1111-11', '12ABC34501DE3', '12#ABC'])
+      expect(issues({ ...company, document })).toEqual(['document']);
+    for (const stateRegistration of ['1', '123456789012345', 'abc'])
+      expect(issues({ ...company, stateRegistration })).toEqual(['stateRegistration']);
+    for (const phone of ['(51) 9121-6600', '(20) 2121-6600', '2121-6600'])
+      expect(issues({ ...company, phone })).toEqual(['phone']);
+  });
+
+  it('não aceita campos de pessoa física na jurídica nem o contrário', () => {
+    expect(issues({ ...company, birthDate: '1990-01-01' })).toEqual(['']);
+    expect(issues({ ...company, type: 'person' })).not.toEqual([]);
   });
 });
 

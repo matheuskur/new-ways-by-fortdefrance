@@ -1221,8 +1221,8 @@
                             "nullable": true,
                             "type": "string"
                           },
-                          "cpf": {
-                            "pattern": "^\\d{11}$",
+                          "document": {
+                            "pattern": "^(\\d{11}|[A-Z0-9]{12}\\d{2})$",
                             "type": "string"
                           },
                           "email": {
@@ -1238,18 +1238,31 @@
                             "type": "string"
                           },
                           "phone": {
-                            "pattern": "^\\d{11}$",
+                            "pattern": "^\\d{10,11}$",
                             "type": "string"
                           },
                           "state": {
                             "nullable": true,
                             "type": "string"
+                          },
+                          "tradeName": {
+                            "nullable": true,
+                            "type": "string"
+                          },
+                          "type": {
+                            "enum": [
+                              "person",
+                              "company"
+                            ],
+                            "type": "string"
                           }
                         },
                         "required": [
                           "id",
+                          "type",
                           "name",
-                          "cpf",
+                          "tradeName",
+                          "document",
                           "phone",
                           "email",
                           "city",
@@ -1306,96 +1319,210 @@
           "content": {
             "application/json": {
               "schema": {
-                "additionalProperties": false,
-                "properties": {
-                  "address": {
+                "oneOf": [
+                  {
                     "additionalProperties": false,
-                    "nullable": true,
                     "properties": {
-                      "city": {
-                        "maxLength": 120,
+                      "address": {
+                        "additionalProperties": false,
+                        "nullable": true,
+                        "properties": {
+                          "city": {
+                            "maxLength": 120,
+                            "minLength": 1,
+                            "type": "string"
+                          },
+                          "complement": {
+                            "maxLength": 200,
+                            "nullable": true,
+                            "type": "string"
+                          },
+                          "country": {
+                            "maxLength": 80,
+                            "nullable": true,
+                            "type": "string"
+                          },
+                          "district": {
+                            "maxLength": 120,
+                            "nullable": true,
+                            "type": "string"
+                          },
+                          "number": {
+                            "nullable": true,
+                            "pattern": "^\\d{1,10}$",
+                            "type": "string"
+                          },
+                          "state": {
+                            "maxLength": 120,
+                            "nullable": true,
+                            "type": "string"
+                          },
+                          "street": {
+                            "maxLength": 200,
+                            "minLength": 1,
+                            "type": "string"
+                          },
+                          "zipCode": {
+                            "maxLength": 20,
+                            "nullable": true,
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "street",
+                          "number",
+                          "complement",
+                          "city"
+                        ],
+                        "type": "object"
+                      },
+                      "birthDate": {
+                        "format": "date",
+                        "nullable": true,
+                        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+                        "type": "string"
+                      },
+                      "document": {
+                        "maxLength": 40,
+                        "pattern": "^[\\d\\s.\\-()/]*$",
+                        "type": "string"
+                      },
+                      "email": {
+                        "nullable": true,
+                        "type": "string"
+                      },
+                      "name": {
+                        "maxLength": 200,
                         "minLength": 1,
                         "type": "string"
                       },
-                      "complement": {
-                        "maxLength": 200,
-                        "nullable": true,
+                      "phone": {
+                        "maxLength": 40,
+                        "pattern": "^[\\d\\s.\\-()/]*$",
                         "type": "string"
                       },
-                      "country": {
-                        "maxLength": 80,
-                        "nullable": true,
-                        "type": "string"
-                      },
-                      "district": {
-                        "maxLength": 120,
-                        "nullable": true,
-                        "type": "string"
-                      },
-                      "number": {
-                        "nullable": true,
-                        "pattern": "^\\d{1,10}$",
-                        "type": "string"
-                      },
-                      "state": {
-                        "maxLength": 120,
-                        "nullable": true,
-                        "type": "string"
-                      },
-                      "street": {
-                        "maxLength": 200,
-                        "minLength": 1,
-                        "type": "string"
-                      },
-                      "zipCode": {
-                        "maxLength": 20,
-                        "nullable": true,
+                      "type": {
+                        "enum": [
+                          "person"
+                        ],
                         "type": "string"
                       }
                     },
                     "required": [
-                      "street",
-                      "number",
-                      "complement",
-                      "city"
+                      "type",
+                      "name",
+                      "document",
+                      "phone",
+                      "email",
+                      "birthDate",
+                      "address"
                     ],
                     "type": "object"
                   },
-                  "birthDate": {
-                    "format": "date",
-                    "nullable": true,
-                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
-                    "type": "string"
-                  },
-                  "cpf": {
-                    "maxLength": 40,
-                    "pattern": "^[\\d\\s.\\-()/]*$",
-                    "type": "string"
-                  },
-                  "email": {
-                    "nullable": true,
-                    "type": "string"
-                  },
-                  "name": {
-                    "maxLength": 200,
-                    "minLength": 1,
-                    "type": "string"
-                  },
-                  "phone": {
-                    "maxLength": 40,
-                    "pattern": "^[\\d\\s.\\-()/]*$",
-                    "type": "string"
+                  {
+                    "additionalProperties": false,
+                    "properties": {
+                      "address": {
+                        "additionalProperties": false,
+                        "nullable": true,
+                        "properties": {
+                          "city": {
+                            "maxLength": 120,
+                            "minLength": 1,
+                            "type": "string"
+                          },
+                          "complement": {
+                            "maxLength": 200,
+                            "nullable": true,
+                            "type": "string"
+                          },
+                          "country": {
+                            "maxLength": 80,
+                            "nullable": true,
+                            "type": "string"
+                          },
+                          "district": {
+                            "maxLength": 120,
+                            "nullable": true,
+                            "type": "string"
+                          },
+                          "number": {
+                            "nullable": true,
+                            "pattern": "^\\d{1,10}$",
+                            "type": "string"
+                          },
+                          "state": {
+                            "maxLength": 120,
+                            "nullable": true,
+                            "type": "string"
+                          },
+                          "street": {
+                            "maxLength": 200,
+                            "minLength": 1,
+                            "type": "string"
+                          },
+                          "zipCode": {
+                            "maxLength": 20,
+                            "nullable": true,
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "street",
+                          "number",
+                          "complement",
+                          "city"
+                        ],
+                        "type": "object"
+                      },
+                      "document": {
+                        "maxLength": 40,
+                        "pattern": "^[\\dA-Za-z\\s./-]*$",
+                        "type": "string"
+                      },
+                      "email": {
+                        "nullable": true,
+                        "type": "string"
+                      },
+                      "name": {
+                        "maxLength": 200,
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      "phone": {
+                        "maxLength": 40,
+                        "pattern": "^[\\d\\s.\\-()/]*$",
+                        "type": "string"
+                      },
+                      "stateRegistration": {
+                        "maxLength": 40,
+                        "nullable": true,
+                        "type": "string"
+                      },
+                      "tradeName": {
+                        "maxLength": 200,
+                        "nullable": true,
+                        "type": "string"
+                      },
+                      "type": {
+                        "enum": [
+                          "company"
+                        ],
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "type",
+                      "name",
+                      "document",
+                      "tradeName",
+                      "phone",
+                      "email",
+                      "address"
+                    ],
+                    "type": "object"
                   }
-                },
-                "required": [
-                  "name",
-                  "cpf",
-                  "phone",
-                  "email",
-                  "birthDate",
-                  "address"
-                ],
-                "type": "object"
+                ]
               }
             }
           },
@@ -1461,10 +1588,6 @@
                       "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
                       "type": "string"
                     },
-                    "cpf": {
-                      "pattern": "^\\d{11}$",
-                      "type": "string"
-                    },
                     "createdAt": {
                       "format": "date-time",
                       "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
@@ -1487,6 +1610,10 @@
                       ],
                       "type": "object"
                     },
+                    "document": {
+                      "pattern": "^(\\d{11}|[A-Z0-9]{12}\\d{2})$",
+                      "type": "string"
+                    },
                     "email": {
                       "nullable": true,
                       "type": "string"
@@ -1500,7 +1627,22 @@
                       "type": "string"
                     },
                     "phone": {
-                      "pattern": "^\\d{11}$",
+                      "pattern": "^\\d{10,11}$",
+                      "type": "string"
+                    },
+                    "stateRegistration": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "tradeName": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "type": {
+                      "enum": [
+                        "person",
+                        "company"
+                      ],
                       "type": "string"
                     },
                     "updatedAt": {
@@ -1528,10 +1670,13 @@
                   },
                   "required": [
                     "id",
+                    "type",
                     "name",
-                    "cpf",
+                    "tradeName",
+                    "document",
                     "phone",
                     "email",
+                    "stateRegistration",
                     "birthDate",
                     "address",
                     "createdAt",
@@ -1546,7 +1691,7 @@
             "description": ""
           },
           "409": {
-            "description": "CPF já cadastrado nesta empresa (`CUSTOMER_CPF_TAKEN`, com `customerId`)."
+            "description": "CPF ou CNPJ já cadastrado nesta empresa (`CUSTOMER_DOCUMENT_TAKEN`, com `customerId`)."
           }
         },
         "security": [
@@ -1665,10 +1810,6 @@
                       "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
                       "type": "string"
                     },
-                    "cpf": {
-                      "pattern": "^\\d{11}$",
-                      "type": "string"
-                    },
                     "createdAt": {
                       "format": "date-time",
                       "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
@@ -1691,6 +1832,10 @@
                       ],
                       "type": "object"
                     },
+                    "document": {
+                      "pattern": "^(\\d{11}|[A-Z0-9]{12}\\d{2})$",
+                      "type": "string"
+                    },
                     "email": {
                       "nullable": true,
                       "type": "string"
@@ -1704,7 +1849,22 @@
                       "type": "string"
                     },
                     "phone": {
-                      "pattern": "^\\d{11}$",
+                      "pattern": "^\\d{10,11}$",
+                      "type": "string"
+                    },
+                    "stateRegistration": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "tradeName": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "type": {
+                      "enum": [
+                        "person",
+                        "company"
+                      ],
                       "type": "string"
                     },
                     "updatedAt": {
@@ -1732,10 +1892,13 @@
                   },
                   "required": [
                     "id",
+                    "type",
                     "name",
-                    "cpf",
+                    "tradeName",
+                    "document",
                     "phone",
                     "email",
+                    "stateRegistration",
                     "birthDate",
                     "address",
                     "createdAt",
@@ -1780,96 +1943,210 @@
           "content": {
             "application/json": {
               "schema": {
-                "additionalProperties": false,
-                "properties": {
-                  "address": {
+                "oneOf": [
+                  {
                     "additionalProperties": false,
-                    "nullable": true,
                     "properties": {
-                      "city": {
-                        "maxLength": 120,
+                      "address": {
+                        "additionalProperties": false,
+                        "nullable": true,
+                        "properties": {
+                          "city": {
+                            "maxLength": 120,
+                            "minLength": 1,
+                            "type": "string"
+                          },
+                          "complement": {
+                            "maxLength": 200,
+                            "nullable": true,
+                            "type": "string"
+                          },
+                          "country": {
+                            "maxLength": 80,
+                            "nullable": true,
+                            "type": "string"
+                          },
+                          "district": {
+                            "maxLength": 120,
+                            "nullable": true,
+                            "type": "string"
+                          },
+                          "number": {
+                            "nullable": true,
+                            "pattern": "^\\d{1,10}$",
+                            "type": "string"
+                          },
+                          "state": {
+                            "maxLength": 120,
+                            "nullable": true,
+                            "type": "string"
+                          },
+                          "street": {
+                            "maxLength": 200,
+                            "minLength": 1,
+                            "type": "string"
+                          },
+                          "zipCode": {
+                            "maxLength": 20,
+                            "nullable": true,
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "street",
+                          "number",
+                          "complement",
+                          "city"
+                        ],
+                        "type": "object"
+                      },
+                      "birthDate": {
+                        "format": "date",
+                        "nullable": true,
+                        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+                        "type": "string"
+                      },
+                      "document": {
+                        "maxLength": 40,
+                        "pattern": "^[\\d\\s.\\-()/]*$",
+                        "type": "string"
+                      },
+                      "email": {
+                        "nullable": true,
+                        "type": "string"
+                      },
+                      "name": {
+                        "maxLength": 200,
                         "minLength": 1,
                         "type": "string"
                       },
-                      "complement": {
-                        "maxLength": 200,
-                        "nullable": true,
+                      "phone": {
+                        "maxLength": 40,
+                        "pattern": "^[\\d\\s.\\-()/]*$",
                         "type": "string"
                       },
-                      "country": {
-                        "maxLength": 80,
-                        "nullable": true,
-                        "type": "string"
-                      },
-                      "district": {
-                        "maxLength": 120,
-                        "nullable": true,
-                        "type": "string"
-                      },
-                      "number": {
-                        "nullable": true,
-                        "pattern": "^\\d{1,10}$",
-                        "type": "string"
-                      },
-                      "state": {
-                        "maxLength": 120,
-                        "nullable": true,
-                        "type": "string"
-                      },
-                      "street": {
-                        "maxLength": 200,
-                        "minLength": 1,
-                        "type": "string"
-                      },
-                      "zipCode": {
-                        "maxLength": 20,
-                        "nullable": true,
+                      "type": {
+                        "enum": [
+                          "person"
+                        ],
                         "type": "string"
                       }
                     },
                     "required": [
-                      "street",
-                      "number",
-                      "complement",
-                      "city"
+                      "type",
+                      "name",
+                      "document",
+                      "phone",
+                      "email",
+                      "birthDate",
+                      "address"
                     ],
                     "type": "object"
                   },
-                  "birthDate": {
-                    "format": "date",
-                    "nullable": true,
-                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
-                    "type": "string"
-                  },
-                  "cpf": {
-                    "maxLength": 40,
-                    "pattern": "^[\\d\\s.\\-()/]*$",
-                    "type": "string"
-                  },
-                  "email": {
-                    "nullable": true,
-                    "type": "string"
-                  },
-                  "name": {
-                    "maxLength": 200,
-                    "minLength": 1,
-                    "type": "string"
-                  },
-                  "phone": {
-                    "maxLength": 40,
-                    "pattern": "^[\\d\\s.\\-()/]*$",
-                    "type": "string"
+                  {
+                    "additionalProperties": false,
+                    "properties": {
+                      "address": {
+                        "additionalProperties": false,
+                        "nullable": true,
+                        "properties": {
+                          "city": {
+                            "maxLength": 120,
+                            "minLength": 1,
+                            "type": "string"
+                          },
+                          "complement": {
+                            "maxLength": 200,
+                            "nullable": true,
+                            "type": "string"
+                          },
+                          "country": {
+                            "maxLength": 80,
+                            "nullable": true,
+                            "type": "string"
+                          },
+                          "district": {
+                            "maxLength": 120,
+                            "nullable": true,
+                            "type": "string"
+                          },
+                          "number": {
+                            "nullable": true,
+                            "pattern": "^\\d{1,10}$",
+                            "type": "string"
+                          },
+                          "state": {
+                            "maxLength": 120,
+                            "nullable": true,
+                            "type": "string"
+                          },
+                          "street": {
+                            "maxLength": 200,
+                            "minLength": 1,
+                            "type": "string"
+                          },
+                          "zipCode": {
+                            "maxLength": 20,
+                            "nullable": true,
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "street",
+                          "number",
+                          "complement",
+                          "city"
+                        ],
+                        "type": "object"
+                      },
+                      "document": {
+                        "maxLength": 40,
+                        "pattern": "^[\\dA-Za-z\\s./-]*$",
+                        "type": "string"
+                      },
+                      "email": {
+                        "nullable": true,
+                        "type": "string"
+                      },
+                      "name": {
+                        "maxLength": 200,
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      "phone": {
+                        "maxLength": 40,
+                        "pattern": "^[\\d\\s.\\-()/]*$",
+                        "type": "string"
+                      },
+                      "stateRegistration": {
+                        "maxLength": 40,
+                        "nullable": true,
+                        "type": "string"
+                      },
+                      "tradeName": {
+                        "maxLength": 200,
+                        "nullable": true,
+                        "type": "string"
+                      },
+                      "type": {
+                        "enum": [
+                          "company"
+                        ],
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "type",
+                      "name",
+                      "document",
+                      "tradeName",
+                      "phone",
+                      "email",
+                      "address"
+                    ],
+                    "type": "object"
                   }
-                },
-                "required": [
-                  "name",
-                  "cpf",
-                  "phone",
-                  "email",
-                  "birthDate",
-                  "address"
-                ],
-                "type": "object"
+                ]
               }
             }
           },
@@ -1935,10 +2212,6 @@
                       "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
                       "type": "string"
                     },
-                    "cpf": {
-                      "pattern": "^\\d{11}$",
-                      "type": "string"
-                    },
                     "createdAt": {
                       "format": "date-time",
                       "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
@@ -1961,6 +2234,10 @@
                       ],
                       "type": "object"
                     },
+                    "document": {
+                      "pattern": "^(\\d{11}|[A-Z0-9]{12}\\d{2})$",
+                      "type": "string"
+                    },
                     "email": {
                       "nullable": true,
                       "type": "string"
@@ -1974,7 +2251,22 @@
                       "type": "string"
                     },
                     "phone": {
-                      "pattern": "^\\d{11}$",
+                      "pattern": "^\\d{10,11}$",
+                      "type": "string"
+                    },
+                    "stateRegistration": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "tradeName": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "type": {
+                      "enum": [
+                        "person",
+                        "company"
+                      ],
                       "type": "string"
                     },
                     "updatedAt": {
@@ -2002,10 +2294,13 @@
                   },
                   "required": [
                     "id",
+                    "type",
                     "name",
-                    "cpf",
+                    "tradeName",
+                    "document",
                     "phone",
                     "email",
+                    "stateRegistration",
                     "birthDate",
                     "address",
                     "createdAt",
@@ -2019,11 +2314,14 @@
             },
             "description": ""
           },
+          "400": {
+            "description": "Troca de tipo do cliente (`CUSTOMER_TYPE_CHANGE`)."
+          },
           "404": {
             "description": "Cliente não encontrado nesta empresa."
           },
           "409": {
-            "description": "CPF já cadastrado nesta empresa (`CUSTOMER_CPF_TAKEN`, com `customerId`)."
+            "description": "CPF ou CNPJ já cadastrado nesta empresa (`CUSTOMER_DOCUMENT_TAKEN`, com `customerId`)."
           }
         },
         "security": [

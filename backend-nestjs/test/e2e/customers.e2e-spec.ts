@@ -19,8 +19,9 @@ const customerId = '019a1234-5678-7000-8000-123456789001';
 const existingId = '019a1234-5678-7000-8000-123456789002';
 const missingId = '019a1234-5678-7000-8000-123456789003';
 const body = {
+  type: 'person',
   name: 'joão da silva',
-  cpf: '529.982.247-25',
+  document: '529.982.247-25',
   phone: '(51) 9 9617-4061',
   email: '',
   birthDate: null,
@@ -37,10 +38,13 @@ const body = {
 const address = { ...body.address, zipCode: '90010000', country: null };
 const stored = {
   id: customerId,
+  type: 'person' as const,
   name: 'JOÃO DA SILVA',
-  cpf: '52998224725',
+  tradeName: null,
+  document: '52998224725',
   phone: '51996174061',
   email: null,
+  stateRegistration: null,
   birthDate: null,
   address,
   createdAt: new Date('2026-01-01T10:00:00.000Z'),
@@ -55,8 +59,17 @@ const response = {
   createdBy: { id: 'owner', name: 'Dona da Empresa' },
   updatedBy: { id: 'member', name: 'Membro' },
 };
-const cpfConflict = () => prismaError('P2002', 'Customer');
-
+const documentConflict = () => prismaError('P2002', 'Customer');
+const companyBody = {
+  type: 'company',
+  name: 'marisete de oliveira kur',
+  document: '23.277.143/0001-40',
+  tradeName: 'fort de france - servicos automotivos',
+  stateRegistration: 'isento',
+  phone: '(51) 2121-6600',
+  email: '',
+  address: null,
+};
 // Controller, validação, service e autorização reais; banco e sessão simulados.
 describe('Clientes HTTP', () => {
   let app: INestApplication;
@@ -67,8 +80,10 @@ describe('Clientes HTTP', () => {
             rows: [
               {
                 id: customerId,
+                type: 'person',
                 name: stored.name,
-                cpf: stored.cpf,
+                tradeName: null,
+                document: stored.document,
                 phone: stored.phone,
                 email: null,
                 city: 'Porto Alegre',
@@ -83,13 +98,18 @@ describe('Clientes HTTP', () => {
     findById: vi.fn(async (organizationId: string, id: string) =>
       organizationId === 'org-test' && id === customerId ? stored : undefined,
     ),
-    findIdByCpf: vi.fn(async () => existingId),
+    findIdByDocument: vi.fn(async (_organizationId: string, document: string) =>
+      ['11144477735', '00000000000191'].includes(document) ? existingId : undefined,
+    ),
+    findType: vi.fn(async (_organizationId: string, id: string) =>
+      id === customerId ? 'person' : null,
+    ),
     create: vi.fn(async (_organizationId: string, data: CustomerInput) => {
-      if (data.cpf === '11144477735') throw cpfConflict();
+      if (data.document === '11144477735') throw documentConflict();
       return customerId;
     }),
-    update: vi.fn(async (organizationId: string, id: string) =>
-      organizationId === 'org-test' && id === customerId ? id : undefined,
+    update: vi.fn(async (organizationId: string, id: string, data: CustomerInput) =>
+      organizationId === 'org-test' && id === customerId && data.type === 'person' ? id : undefined,
     ),
     softDelete: vi.fn(async (organizationId: string, id: string) =>
       organizationId === 'org-test' && id === customerId ? { id } : undefined,
@@ -173,8 +193,10 @@ describe('Clientes HTTP', () => {
       customers: [
         {
           id: customerId,
+          type: 'person',
           name: 'JOÃO DA SILVA',
-          cpf: '52998224725',
+          tradeName: null,
+          document: '52998224725',
           phone: '51996174061',
           email: null,
           city: 'Porto Alegre',
@@ -213,8 +235,9 @@ describe('Clientes HTTP', () => {
     expect(repository.create).toHaveBeenCalledWith(
       'org-test',
       {
+        type: 'person',
         name: 'JOÃO DA SILVA',
-        cpf: '52998224725',
+        document: '52998224725',
         phone: '51996174061',
         email: null,
         birthDate: null,
@@ -231,7 +254,7 @@ describe('Clientes HTTP', () => {
     expect(repository.update).toHaveBeenCalledWith(
       'org-test',
       customerId,
-      expect.objectContaining({ cpf: '52998224725' }),
+      expect.objectContaining({ document: '52998224725' }),
       'member',
     );
     await http()
@@ -245,7 +268,7 @@ describe('Clientes HTTP', () => {
     const res = await http()
       .post('/customers')
       .set('x-test-user', 'member')
-      .send({ ...body, cpf: '111.111.111-11' })
+      .send({ ...body, document: '111.111.111-11' })
       .expect(400);
     expect(JSON.stringify(res.body)).toContain('CPF inválido.');
     await http()
@@ -294,9 +317,61 @@ describe('Clientes HTTP', () => {
     const res = await http()
       .post('/customers')
       .set('x-test-user', 'member')
-      .send({ ...body, cpf: '111.444.777-35' })
+      .send({ ...body, document: '111.444.777-35' })
       .expect(409);
-    expect(res.body).toMatchObject({ code: 'CUSTOMER_CPF_TAKEN', customerId: existingId });
+    expect(res.body).toMatchObject({ code: 'CUSTOMER_DOCUMENT_TAKEN', customerId: existingId });
+  });
+
+  it('cadastra pessoa jurídica com CNPJ, fixo e inscrição estadual normalizados', async () => {
+    await http().post('/customers').set('x-test-user', 'member').send(companyBody).expect(201);
+    expect(repository.create).toHaveBeenCalledWith(
+      'org-test',
+      {
+        type: 'company',
+        name: 'MARISETE DE OLIVEIRA KUR',
+        document: '23277143000140',
+        tradeName: 'FORT DE FRANCE - SERVICOS AUTOMOTIVOS',
+        stateRegistration: 'ISENTO',
+        phone: '5121216600',
+        email: null,
+        address: null,
+      },
+      'member',
+    );
+    await http()
+      .post('/customers')
+      .set('x-test-user', 'member')
+      .send({ ...companyBody, document: '12.abc.345/01de-35', stateRegistration: '096/0123456' })
+      .expect(201);
+    expect(repository.create).toHaveBeenLastCalledWith(
+      'org-test',
+      expect.objectContaining({ document: '12ABC34501DE35', stateRegistration: '0960123456' }),
+      'member',
+    );
+  });
+
+  it('valida os campos conforme o tipo', async () => {
+    const invalid = [
+      { ...companyBody, document: '23.277.143/0001-41' },
+      { ...companyBody, stateRegistration: 'abc' },
+      { ...companyBody, phone: '(51) 9121-6600' },
+      { ...companyBody, birthDate: '1990-01-01' },
+      { ...body, tradeName: 'X' },
+      { ...body, phone: '(51) 2121-6600' },
+      { ...body, type: 'other' },
+    ];
+    for (const payload of invalid)
+      await http().post('/customers').set('x-test-user', 'member').send(payload).expect(400);
+    expect(repository.create).not.toHaveBeenCalled();
+  });
+
+  it('recusa trocar o tipo na edição', async () => {
+    const res = await http()
+      .patch(`/customers/${customerId}`)
+      .set('x-test-user', 'member')
+      .send(companyBody)
+      .expect(400);
+    expect(res.body).toMatchObject({ code: 'CUSTOMER_TYPE_CHANGE' });
   });
 
   it('só proprietário e administrador excluem, logicamente', async () => {

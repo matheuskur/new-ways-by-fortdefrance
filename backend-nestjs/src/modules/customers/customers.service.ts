@@ -42,7 +42,7 @@ export class CustomersService {
 
   async create(data: CustomerInput, session: AuthSession) {
     const organizationId = await this.organizations.requireActiveOrganization(session);
-    const id = await this.write(organizationId, data.cpf, () =>
+    const id = await this.write(organizationId, data.document, () =>
       this.repository.create(organizationId, data, session.user.id),
     );
     return this.read(organizationId, id);
@@ -50,10 +50,13 @@ export class CustomersService {
 
   async update(id: string, data: CustomerInput, session: AuthSession) {
     const organizationId = await this.organizations.requireActiveOrganization(session);
-    const updated = await this.write(organizationId, data.cpf, () =>
+    const updated = await this.write(organizationId, data.document, () =>
       this.repository.update(organizationId, id, data, session.user.id),
     );
-    if (!updated) throw customerErrors.notFound();
+    if (!updated) {
+      const type = await this.repository.findType(organizationId, id);
+      throw type ? customerErrors.typeChange() : customerErrors.notFound();
+    }
     return this.read(organizationId, updated);
   }
 
@@ -72,15 +75,15 @@ export class CustomersService {
     return toCustomerResponse(row, await this.repository.findUserNames(authorIds(row)));
   }
 
-  /** Traduz a violação do CPF único (inclusive em corrida) para `CUSTOMER_CPF_TAKEN`. */
-  private async write<T>(organizationId: string, cpf: string, operation: () => Promise<T>) {
+  /** Traduz a violação do documento único (inclusive em corrida) para `CUSTOMER_DOCUMENT_TAKEN`. */
+  private async write<T>(organizationId: string, document: string, operation: () => Promise<T>) {
     try {
       return await operation();
     } catch (error) {
-      // A única restrição única de `customers` é o CPF por empresa.
+      // A única restrição única de `customers` é o documento por empresa.
       if (isUniqueViolation(error, 'Customer')) {
-        throw customerErrors.cpfTaken(
-          (await this.repository.findIdByCpf(organizationId, cpf)) ?? null,
+        throw customerErrors.documentTaken(
+          (await this.repository.findIdByDocument(organizationId, document)) ?? null,
         );
       }
       throw error;

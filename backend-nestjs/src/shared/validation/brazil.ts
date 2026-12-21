@@ -43,6 +43,15 @@ export function isValidMobilePhone(phone: string): boolean {
   return /^\d{2}9\d{8}$/.test(phone) && BRAZILIAN_AREA_CODES.has(phone.slice(0, 2));
 }
 
+/**
+ * Telefone fixo (10 dígitos: DDD e número começando de 2 a 5) ou celular (11
+ * dígitos), com DDD válido. Usado nos clientes pessoa jurídica.
+ */
+export function isValidPhone(phone: string): boolean {
+  if (phone.length === 11) return isValidMobilePhone(phone);
+  return /^\d{2}[2-5]\d{7}$/.test(phone) && BRAZILIAN_AREA_CODES.has(phone.slice(0, 2));
+}
+
 /** Só os dígitos do texto, para CPF, celular e CEP digitados com máscara. */
 export function onlyDigits(value: string): string {
   return value.replace(/\D/g, '');

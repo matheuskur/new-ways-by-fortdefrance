@@ -1,33 +1,55 @@
-// Clientes da empresa. CPF, celular e CEP ficam só com dígitos; a formatação é
+// Clientes da empresa, pessoas físicas ou jurídicas. CPF, telefone e CEP ficam
+// só com dígitos, e o CNPJ só com letras maiúsculas e dígitos; a formatação é
 // do frontend.
 
+/// Pessoa física (CPF) ou jurídica (CNPJ). Não muda depois do cadastro.
+enum CustomerType {
+  person
+  company
+
+  @@map("customer_type")
+}
+
 /// Exclusão lógica, porque as futuras ordens de serviço vão referenciar o
-/// cliente: o CPF só é único entre os clientes não excluídos.
-/// CHECK na migração: `cpf` com 11 dígitos; `phone` com DDD + 9 + 8 dígitos.
+/// cliente: o documento só é único entre os clientes não excluídos.
+/// CHECK na migração (`customers_type_check`): em `person`, `document` com 11
+/// dígitos, `phone` celular (DDD + 9 + 8 dígitos) e sem `tradeName` nem
+/// `stateRegistration`; em `company`, `document` com 12 letras maiúsculas ou
+/// dígitos e 2 dígitos, `phone` com 10 ou 11 dígitos, `stateRegistration`
+/// preenchida e sem `birthDate`. E
+/// `customers_state_registration_check`: 2 a 14 dígitos ou `ISENTO`.
 model Customer {
-  id             String    @id @default(uuid(7)) @db.Uuid
-  organizationId String    @map("organization_id")
-  /// Em maiúsculas, com acentos.
-  name           String
-  /// Nome sem acentos e em minúsculas, usado na busca. Gravado pela aplicação
-  /// (`normalizeSearch`) em toda criação e edição.
-  searchName     String    @map("search_name")
-  cpf            String
-  phone          String
-  email          String?
-  birthDate      DateTime? @map("birth_date") @db.Date
-  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt      DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
-  createdBy      String?   @map("created_by")
-  updatedBy      String?   @map("updated_by")
+  id                String       @id @default(uuid(7)) @db.Uuid
+  organizationId    String       @map("organization_id")
+  type              CustomerType
+  /// Nome da pessoa ou razão social da empresa, em maiúsculas, com acentos.
+  name              String
+  /// Nome e nome fantasia sem acentos e em minúsculas, usados na busca.
+  /// Gravado pela aplicação (`normalizeSearch`) em toda criação e edição.
+  searchName        String       @map("search_name")
+  /// CPF (`person`) ou CNPJ (`company`), sem pontuação.
+  document          String
+  /// Nome fantasia, só em `company`.
+  tradeName         String?      @map("trade_name")
+  /// Inscrição estadual, só em `company` (obrigatória nela): dígitos ou
+  /// `ISENTO`, gravado quando o cadastro a deixa em branco.
+  stateRegistration String?      @map("state_registration")
+  phone             String
+  email             String?
+  /// Só em `person`.
+  birthDate         DateTime?    @map("birth_date") @db.Date
+  createdAt         DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime     @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  createdBy         String?      @map("created_by")
+  updatedBy         String?      @map("updated_by")
   /// `deletedBy` é o id de quem excluiu, sem chave estrangeira (como a autoria).
-  deletedAt      DateTime? @map("deleted_at") @db.Timestamptz(6)
-  deletedBy      String?   @map("deleted_by")
+  deletedAt         DateTime?    @map("deleted_at") @db.Timestamptz(6)
+  deletedBy         String?      @map("deleted_by")
 
   organization Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   address      CustomerAddress?
 
-  @@unique([organizationId, cpf], where: { deletedAt: null })
+  @@unique([organizationId, document], where: { deletedAt: null })
   @@map("customers")
 }
 

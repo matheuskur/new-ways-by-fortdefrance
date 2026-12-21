@@ -22,8 +22,8 @@ import {
 } from "@/components/ui/dialog"
 import { toastManager } from "@/components/ui/toast"
 import {
-  cpfTakenCustomerId,
-  isCpfTaken,
+  documentTakenCustomerId,
+  isDocumentTaken,
   useCustomer,
   useDeleteCustomer,
   useSaveCustomer,
@@ -34,7 +34,7 @@ import {
   type Customer,
   type CustomerFormData,
 } from "../schemas"
-import { CpfTakenDialog } from "./cpf-taken-dialog"
+import { DocumentTakenDialog } from "./document-taken-dialog"
 import { CustomerForm, useCustomerForm } from "./customer-form"
 
 const formId = "customer-dialog-form"
@@ -58,7 +58,7 @@ export function CustomerDialog({
   scope: CustomerScope
   canDelete: boolean
   onSaved?: (customer: Customer) => void
-  /** Abre outro cliente no modal: o dono do CPF repetido. */
+  /** Abre outro cliente no modal: o dono do CPF ou CNPJ repetido. */
   onOpenCustomer: (id: string) => void
   onClose: () => void
   onClosed: () => void
@@ -94,7 +94,7 @@ export function CustomerDialog({
       >
         {creating || query.data ? (
           <CustomerDialogBody
-            // Outro cliente (CPF repetido) recomeça o formulário.
+            // Outro cliente (documento repetido) recomeça o formulário.
             key={customerId ?? "new"}
             customer={creating ? undefined : query.data}
             scope={scope}
@@ -169,8 +169,10 @@ function CustomerDialogBody({
   const saving = useSaveCustomer(scope)
   const removal = useDeleteCustomer(scope)
   const [removing, setRemoving] = useState(false)
-  // Cliente que já usa o CPF informado; `null` quando a API não o identificou.
-  const [cpfOwner, setCpfOwner] = useState<string | null | undefined>()
+  // Cliente que já usa o CPF ou CNPJ informado; `null` quando a API não o identificou.
+  const [documentOwner, setDocumentOwner] = useState<
+    string | null | undefined
+  >()
   const dirty = form.formState.isDirty
   const busy = saving.isPending || removal.isPending
 
@@ -191,7 +193,8 @@ function CustomerDialogBody({
           if (!customer) onClose()
         },
         onError: (error) => {
-          if (isCpfTaken(error)) setCpfOwner(cpfTakenCustomerId(error))
+          if (isDocumentTaken(error))
+            setDocumentOwner(documentTakenCustomerId(error))
         },
       }
     )
@@ -203,7 +206,7 @@ function CustomerDialogBody({
         <DialogTitle>{customer ? customer.name : "Novo cliente"}</DialogTitle>
         <DialogDescription>
           {customer
-            ? "Edite os dados do cliente. CPF, celular e CEP são gravados só com os dígitos."
+            ? "Edite os dados do cliente. Documento, telefone e CEP são gravados sem pontuação."
             : "Cadastre o cliente na empresa ativa."}
         </DialogDescription>
       </DialogHeader>
@@ -211,8 +214,11 @@ function CustomerDialogBody({
         id={formId}
         form={form}
         pending={busy}
+        userId={scope.userId}
+        typeLocked={!!customer}
         headingLevel="h3"
         onSubmit={save}
+        onDocumentTaken={setDocumentOwner}
       />
       {customer && (
         <EntityTimestamps
@@ -252,7 +258,7 @@ function CustomerDialogBody({
           open={removing}
           icon={Trash2}
           title="Excluir cliente?"
-          description={`${customer.name} deixará de aparecer na busca. O cadastro fica guardado para o histórico, e o CPF poderá ser cadastrado de novo.`}
+          description={`${customer.name} deixará de aparecer na busca. O cadastro fica guardado para o histórico, e o ${customer.type === "company" ? "CNPJ" : "CPF"} poderá ser cadastrado de novo.`}
           confirmLabel="Excluir cliente"
           pendingLabel="Excluindo…"
           pending={removal.isPending}
@@ -269,11 +275,11 @@ function CustomerDialogBody({
           }
         />
       )}
-      <CpfTakenDialog
-        owner={cpfOwner}
-        onCancel={() => setCpfOwner(undefined)}
+      <DocumentTakenDialog
+        owner={documentOwner}
+        onCancel={() => setDocumentOwner(undefined)}
         onOpen={(id) => {
-          setCpfOwner(undefined)
+          setDocumentOwner(undefined)
           onOpenCustomer(id)
         }}
       />

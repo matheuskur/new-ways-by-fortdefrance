@@ -11,6 +11,7 @@ function SectionCard({
   title,
   description,
   action,
+  actionInline = false,
   headingLevel = "h2",
   className,
   children,
@@ -21,6 +22,11 @@ function SectionCard({
   description?: string
   /** Ações exibidas à direita do título, como um botão de adicionar. */
   action?: React.ReactNode
+  /**
+   * Mantém a ação sempre à direita do título, sem descer para a linha de baixo
+   * em cards estreitos: o título e a descrição quebram linha no lugar dela.
+   */
+  actionInline?: boolean
   headingLevel?: "h2" | "h3"
 }) {
   const Heading = headingLevel
@@ -34,7 +40,12 @@ function SectionCard({
       )}
       {...props}
     >
-      <div className="flex flex-wrap items-start justify-between gap-3">
+      <div
+        className={cn(
+          "flex items-start justify-between gap-3",
+          !actionInline && "flex-wrap"
+        )}
+      >
         <div className="min-w-0">
           <Heading className="flex items-center gap-2 text-sm font-semibold">
             {Icon && (
@@ -49,7 +60,7 @@ function SectionCard({
             <p className="mt-1 text-sm text-muted-foreground">{description}</p>
           )}
         </div>
-        {action}
+        {actionInline ? <div className="shrink-0">{action}</div> : action}
       </div>
       {children}
     </section>

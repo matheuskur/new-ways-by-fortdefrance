@@ -1,5 +1,7 @@
 # 13a — Clientes pessoa jurídica
 
+> **Concluído em 20/12/2026.** Clientes pessoa jurídica (CNPJ alfanumérico, razão social, nome fantasia, inscrição estadual e telefone fixo) com consulta ao Minha Receita direto do navegador. A migração `1_customer_company` foi aplicada ao banco de desenvolvimento, que tinha um cliente (virou `person`), sem diferença entre o banco e o schema. Outros bancos (produção) recebem a migração no próximo `prisma migrate deploy`. Desvios na seção "Desvios da implementação".
+
 **Prioridade:** alta · **Esforço:** médio (3 a 4 dias) · **Depende de:** plano 11 (clientes), já no `develop`. O plano 14 (ordens de serviço) depende deste.
 
 ## Objetivo
@@ -23,14 +25,14 @@ Permitir cadastrar clientes **pessoa jurídica** (empresas, frotas, locadoras) a
 | `document`           | `text` | Sim         | Substitui `cpf`. `person`: 11 dígitos com DV válidos. `company`: CNPJ de 14 caracteres (alfanumérico) com DV válidos | `000.000.000-00` ou `AB.CDE.FGH/0001-00` |
 | `name`               | `text` | Sim         | Nome (pessoa física) ou **razão social** (pessoa jurídica), como hoje: maiúsculas, até 200 caracteres     | Como gravado                   |
 | `trade_name`         | `text` | Não         | Nome fantasia, só em `company`, até 200 caracteres                                                        | Como gravado                   |
-| `state_registration` | `text` | Não         | Inscrição estadual, só em `company`: até 14 dígitos ou `ISENTO` (mesma regra dos fornecedores)            | Como gravado                   |
+| `state_registration` | `text` | Só em `company` | Inscrição estadual: 2 a 14 dígitos ou `ISENTO`. Em branco no cadastro, grava `ISENTO` (ajuste de 20/12/2026, sem a caixa **Isento**) | Como gravado; isenta aparece em branco no formulário |
 | `phone`              | `text` | Sim         | `person`: celular, como hoje (DDD + 9 + 8 dígitos). `company`: fixo ou celular com DDD (10 ou 11 dígitos) | `(51) 2121-6600` / `(51) 9 9617-4061` |
 | `birth_date`         | `date` | Não         | Só em `person`                                                                                            | `dd/mm/aaaa`                   |
 | `search_name`        | `text` | Sim         | Passa a incluir o nome fantasia, normalizado junto com o nome                                              | —                              |
 
 - **CHECK na migração** (substituem as do CPF):
   - `type = 'person'`: `document ~ '^\d{11}$'`, `phone ~ '^\d{2}9\d{8}$'`, `trade_name`, `state_registration` nulos;
-  - `type = 'company'`: `document ~ '^[A-Z0-9]{12}\d{2}$'`, `phone ~ '^\d{10,11}$'`, `birth_date` nulo;
+  - `type = 'company'`: `document ~ '^[A-Z0-9]{12}\d{2}$'`, `phone ~ '^\d{10,11}$'`, `birth_date` nulo e `state_registration` preenchida;
   - `state_registration ~ '^(\d{2,14}|ISENTO)$'`.
 - **Migração dos dados:** `alter table ... rename column cpf to document`, `type` com padrão `person` para as linhas existentes (depois o padrão é removido), troca do único e das CHECK. A migração não apaga dados, mas muda o contrato: **confirmar com o usuário antes de aplicar** em bancos com dados reais.
 - O endereço (`customer_addresses`) não muda.
@@ -56,7 +58,7 @@ O [Minha Receita](https://docs.minhareceita.org) publica os dados abertos de CNP
 
 Os testes foram feitos pelo MCP do Minha Receita (`https://mcp.minhareceita.org`, ferramenta `consultar_cnpj`), registrado no Claude Code deste projeto no escopo local, e pela API REST que ele usa por trás.
 
-- **API REST:** `GET https://minhareceita.org/<cnpj>` (14 caracteres, sem pontuação), resposta JSON com `cache-control: max-age=432000` (5 dias). O MCP devolve o mesmo objeto. **O backend usa a API REST**, e não o MCP: o MCP é um protocolo para agentes e fica só como ferramenta de desenvolvimento.
+- **API REST:** `GET https://minhareceita.org/<cnpj>` (14 caracteres, sem pontuação), resposta JSON com `cache-control: max-age=432000` (5 dias). O MCP devolve o mesmo objeto. **O frontend usa a API REST**, e não o MCP: o MCP é um protocolo para agentes e fica só como ferramenta de desenvolvimento. A API aceita chamadas do navegador (`access-control-allow-origin: *`), e `GET /updated` devolve o lote (`{"message": "2026-12"}`).
 - **Respostas:**
   - 200: dados da empresa;
   - 400 `{"message": "CNPJ 11.111.111/1111-11 inválido."}`;
@@ -76,40 +78,23 @@ Os testes foram feitos pelo MCP do Minha Receita (`https://mcp.minhareceita.org`
 | `descricao_tipo_de_logradouro` + `logradouro`          | `address.street`                     | Tipo e logradouro juntos ("RUA" + "SERGIO JUNGBLUT DIETERICH"); se o logradouro já começar pelo tipo, só o logradouro. Vazio fica para o usuário |
 | `numero`                                               | `address.number`                     | Só dígitos. `SN` ou `S/N` marcam **Sem número**; vazio ou com letras fica para o usuário |
 | `complemento`, `bairro`, `municipio`, `uf`             | `complement`, `district`, `city`, `state` | Vazio vira nulo                                                          |
-| `codigo_municipio_ibge`                                | `address.ibgeCode`                   | Preenche a coluna reservada no plano 11                                       |
 | `descricao_situacao_cadastral`, `data_situacao_cadastral` | —                                 | Só exibidos: aviso quando a situação não é `ATIVA` (BAIXADA, INAPTA, SUSPENSA, NULA) |
 | `natureza_juridica`, `cnae_fiscal_descricao`, `porte`  | —                                    | Só exibidos no resumo da consulta                                             |
 
-- **Nunca usados nem gravados:** `qsa` (sócios e administradores, com nomes e CPF mascarado), `regime_tributario`, `capital_social`, MEI e Simples. Os sócios são dados de pessoas físicas, e o cadastro de clientes não precisa deles (LGPD). O parse descarta esses campos antes de qualquer gravação ou registro em log.
+- **Nunca usados nem gravados:** `qsa` (sócios e administradores, com nomes e CPF mascarado), `regime_tributario`, `capital_social`, MEI e Simples. Os sócios são dados de pessoas físicas, e o cadastro de clientes não precisa deles (LGPD). O parse descarta esses campos logo após a resposta: não são exibidos, guardados nem registrados. São dados públicos, então trafegarem pelo navegador não expõe nada que já não esteja aberto.
 - **A inscrição estadual não vem da Receita** (é estadual) e continua manual.
 - **Empresário individual:** a razão social é o nome da pessoa (ex.: "MARISETE DE OLIVEIRA KUR"). O nome fantasia aparece em destaque na tela, porque é como a oficina reconhece o cliente.
 - **Texto vazio vale como "não informado":** o parse converte `""` em nulo em todos os campos.
 
-### Cliente — `src/shared/minha-receita/`
+### Consulta no navegador — `lib/minha-receita.ts`
 
-- **`MinhaReceitaClient` injetável**, com transporte (`fetch`) e relógio injetáveis, e a operação `company(cnpj)`, que devolve os campos acima já normalizados.
-- **Schema Zod** do que é usado, tolerante a campos novos. Os sócios e os demais campos são ignorados.
-- **Erros tipados** (`MinhaReceitaError`, com `kind` e `status`):
-  - `not_found` (404);
-  - `invalid` (400, que não deveria acontecer, porque o CNPJ é validado antes);
-  - `unavailable` (5xx ou tempo esgotado);
-  - `invalid_response`.
-- **Tempo-limite e tentativas:** `MINHA_RECEITA_TIMEOUT_MS` (padrão 10.000), e uma nova tentativa só em 5xx ou tempo esgotado. O serviço é comunitário e não publica limites de uso, então não há repetição agressiva.
-- **Variáveis** (`env.ts` e `.env.example`):
-  - `MINHA_RECEITA_BASE_URL`, padrão `https://minhareceita.org`; vazio desliga a consulta;
-  - `MINHA_RECEITA_TIMEOUT_MS`.
-- **Cache:** tabela `cnpj_lookups`, sem empresa, porque os dados são públicos e iguais para todos, com CNPJ, resposta normalizada (sem `qsa`) e data. A validade é de 5 dias, como o `cache-control` da API. Isso reduz a carga num serviço gratuito e responde na hora quando duas empresas consultam o mesmo CNPJ.
-- **Logs:** só o CNPJ (dado público), o `kind`, o status e a duração.
+Decidido em 20/12/2026: a consulta vai **direto do navegador**, como o ViaCEP (`lib/viacep.ts`), e não por uma rota do backend.
 
-### Rota
-
-`POST /customers/cnpj-lookup` `{ cnpj }`, para qualquer membro:
-
-1. Valida o CNPJ (`cnpj.ts`) e procura um cliente da empresa com esse documento. Se existir, responde `409 CUSTOMER_DOCUMENT_TAKEN` com o `customerId`, antes de consultar fora.
-2. Usa o cache ou chama o Minha Receita.
-3. Devolve os campos do formulário, `registrationStatus` (situação e data), o resumo (natureza jurídica, atividade principal e porte), `dataBatch` e `source` (`cache` ou `api`).
-
-Erros: `404 CNPJ_NOT_FOUND` ("Não encontrado na base da Receita; se o CNPJ é recente, preencha manualmente"), `502 CNPJ_LOOKUP_FAILED` e `503 CNPJ_LOOKUP_UNAVAILABLE` (consulta desligada). **Nenhum deles bloqueia o cadastro manual.**
+- `lookupCompany(cnpj, signal)` chama `GET https://minhareceita.org/<cnpj>`, com tempo-limite de 10 s e sem novas tentativas. O lote dos dados (`GET /updated`) ficou de fora: essa rota não envia `access-control-allow-origin`, e o navegador bloqueia a chamada.
+- Devolve a empresa normalizada (tabela acima), `null` em 404 ou 400 (não encontrado ou recusado pela base) e lança erro em falha de rede, tempo esgotado, 5xx ou resposta fora do schema.
+- **CNPJ já cadastrado:** antes de consultar fora, o hook procura o CNPJ na busca de clientes (`GET /customers?search=<cnpj>`) e, se achar o documento exato, abre o aviso de documento repetido. Se essa busca falhar, a consulta segue, e o backend recusa o repetido ao salvar.
+- **Nenhum erro bloqueia o cadastro manual:** não encontrado e falha mostram um aviso sob o CNPJ (a falha também um toast) e liberam o preenchimento.
+- **Trocas aceitas ao não passar pelo backend:** sem cache compartilhado entre empresas, sem desligamento central (só a chave de cada usuário) e sem logs no servidor. O volume de consultas de uma oficina é pequeno.
 
 ## Interface
 
@@ -128,16 +113,14 @@ Erros: `404 CNPJ_NOT_FOUND` ("Não encontrado na base da Receita; se o CNPJ é r
       - **Ligada** (padrão): um CNPJ válido, no blur, dispara a consulta ao Minha Receita, com "Consultando a Receita…" no campo e o restante do formulário editável. Ligar a chave com um CNPJ válido já digitado dispara a consulta na hora.
       - **Desligada:** nenhuma consulta; o cadastro é todo manual, sem o resumo da Receita.
       - A escolha fica guardada no navegador (`localStorage`, por usuário) e vale para os próximos cadastros.
-      - Com a consulta desligada no servidor (`503 CNPJ_LOOKUP_UNAVAILABLE`), a chave fica desabilitada, com a dica "Consulta de CNPJ indisponível".
     - Com a chave ligada, o resultado da consulta:
-      - os campos vazios são preenchidos com os dados encontrados; os que o usuário já digitou não são sobrescritos, e um botão **Usar dados da Receita** os substitui, se ele quiser;
-      - um resumo abaixo do CNPJ mostra a situação cadastral (selo verde para ATIVA, amarelo com a data para as demais), a natureza jurídica, a atividade principal e "Dados da Receita, lote 12/2026";
+      - os campos vazios são preenchidos com os dados encontrados; os que o usuário já digitou não são sobrescritos (o botão **Usar dados da Receita** saiu a pedido do usuário);
+      - a situação cadastral aparece num selo ao lado do rótulo do CNPJ (verde para ATIVA, amarelo com a data para as demais); a natureza jurídica e a atividade principal ficam num card "Dados da Receita Federal" no fim da seção Dados;
       - situação diferente de ATIVA mostra um aviso, mas não impede salvar;
-      - o que não veio (rua e número, no exemplo da Fort de France) fica destacado como pendente no endereço;
       - CNPJ já cadastrado abre o mesmo `ConfirmDialog` do documento repetido, com a opção de abrir o cliente existente;
       - não encontrado ou falha: aviso discreto e preenchimento manual;
     - razão social e nome fantasia;
-    - inscrição estadual, com a caixa **Isento**;
+    - inscrição estadual só com dígitos; em branco, a empresa é isenta;
     - telefone com máscara para fixo e celular;
     - e-mail.
   - Endereço igual nos dois.
@@ -153,37 +136,42 @@ Erros: `404 CNPJ_NOT_FOUND` ("Não encontrado na base da Receita; se o CNPJ é r
 
 ### Backend
 
-- [ ] `src/shared/validation/cnpj.ts` (alfanumérico, DV por ASCII − 48), com testes: CNPJs numéricos válidos e inválidos, alfanuméricos válidos e inválidos, sequências repetidas e letras minúsculas normalizadas. Mesmos casos no frontend.
-- [ ] Schema `customers.prisma`: enum `CustomerType`, `document`, `tradeName` e `stateRegistration`, comentários `///` com as CHECK novas.
-- [ ] Migração com `db:generate`, ajustada à mão para **renomear** `cpf` (e não apagar e recriar), preencher `type` e trocar as CHECK.
-- [ ] DTOs com união discriminada, mapper, repositório (busca por documento alfanumérico e `search_name` com nome fantasia) e tradução do único para `CUSTOMER_DOCUMENT_TAKEN`.
-- [ ] Testes unitários (DTO por tipo, busca), e2e (criar os dois tipos, PATCH sem troca de tipo, 409) e integração (CHECK por tipo, único compartilhado entre CPF e CNPJ, migração de uma linha existente).
-- [ ] Cliente `src/shared/minha-receita/` (`MinhaReceitaClient`, schema, `MinhaReceitaError`), variáveis `MINHA_RECEITA_*`, tabela `cnpj_lookups` e rota `POST /customers/cnpj-lookup`.
-- [ ] Testes do cliente com transporte simulado (**nenhum teste chama a rede**):
-  - mapeamento a partir de fixtures (`test/fixtures/minha-receita/`): o CNPJ do Banco do Brasil (endereço completo, número `SN`) e o da Fort de France (logradouro, número e telefones vazios), ambos sem `qsa`;
-  - 400, 404, 5xx com uma nova tentativa, tempo esgotado e resposta fora do schema;
-  - `qsa` descartado;
-  - cache válido por 5 dias.
-- [ ] Testes e2e da rota: permissões, CNPJ já cadastrado (409 antes da consulta), 404, 502 e consulta desligada.
-- [ ] `pnpm openapi:export` e README do backend.
+- [x] `src/shared/validation/cnpj.ts` (alfanumérico, DV por ASCII − 48), com testes: CNPJs numéricos válidos e inválidos, alfanuméricos válidos e inválidos (exemplo oficial `12ABC34501DE35`), sequências repetidas e letras minúsculas normalizadas. Mesmos casos no frontend. Também `isValidPhone` (fixo ou celular) em `brazil.ts`.
+- [x] Schema `customers.prisma`: enum `CustomerType` (`customer_type`), `document`, `tradeName` e `stateRegistration`, comentários `///` com as CHECK novas.
+- [x] Migração `1_customer_company`, escrita a partir do `prisma migrate diff` e ajustada à mão para **renomear** `cpf`, preencher `type` com `person` e trocar as CHECK (`customers_type_check` e `customers_state_registration_check`). Aplicada ao banco de desenvolvimento em 20/12/2026.
+- [x] DTOs com união discriminada, mapper, repositório (busca por documento alfanumérico e `search_name` com nome fantasia), tradução do único para `CUSTOMER_DOCUMENT_TAKEN` e `400 CUSTOMER_TYPE_CHANGE` na troca de tipo.
+- [x] Testes unitários (DTO por tipo, busca, troca de tipo), e2e (criar os dois tipos, validação por tipo, PATCH sem troca de tipo, 409) e integração (CHECK por tipo, inscrição estadual, único compartilhado entre CPF e CNPJ, busca por nome fantasia e CNPJ alfanumérico).
+- [x] `pnpm openapi:export` e README do backend.
 
 ### Frontend
 
-- [ ] `lib/documents.ts`: `isValidCnpj`, `formatCnpj` e `formatDocument(type, document)`; `lib/masks.ts`: `maskCnpj` (alfanumérica) e `maskLandlineOrMobile`.
-- [ ] Schemas de `features/customers/` com a união discriminada e `apiContract`.
-- [ ] Formulário: a seção "Dados pessoais" vira **Dados**, com o seletor de tipo **Física · Jurídica** em `Tabs` variante `default` na prop `action` do `SectionCard`, a chave **Preencher pelo CNPJ** (`Switch` do Shadcn, preferência no `localStorage`), a consulta ao Minha Receita, o resumo da situação cadastral e **Usar dados da Receita**. Também a tabela, o aviso de documento repetido e a busca, como descrito.
-- [ ] Testes em `test/customers.test.mjs`: CNPJ (os mesmos casos do backend), máscaras, payload por tipo e a mesclagem dos dados consultados (não sobrescrever o que foi digitado).
-- [ ] README do frontend.
+- [x] `lib/documents.ts`: `isValidCnpj`, `normalizeCnpj` e `isValidPhone`; `lib/masks.ts`: `maskCnpj` (alfanumérica), `formatCnpj`, `formatDocument(type, document)`, `maskAnyPhone` e `formatAnyPhone`.
+- [x] `lib/minha-receita.ts` (`lookupCompany` e `toCompanyRegistration`), com testes de `fetch` simulado e das respostas reais em `test/fixtures/minha-receita/` (Banco do Brasil e Fort de France, com `qsa` vazio).
+- [x] Schemas de `features/customers/` com o tipo, `apiContract`, payload por tipo e `mergeCompanyRegistration`.
+- [x] Formulário: a seção "Dados pessoais" vira **Dados**, com o seletor de tipo **Física · Jurídica** em `Tabs` variante `default` na prop `action` do `SectionCard`, a chave **Preencher pelo CNPJ** (`Switch` do coss, preferência no `localStorage`), a consulta ao Minha Receita, o selo da situação cadastral ao lado do CNPJ e os demais dados no fim da seção. Também a tabela, o aviso de documento repetido e a busca, como descrito.
+- [x] Testes em `test/customers.test.mjs` e `test/minha-receita.test.mjs`: CNPJ (os mesmos casos do backend), máscaras, payload por tipo, normalização da Receita e a mesclagem dos dados consultados (não sobrescrever o que foi digitado).
+- [x] README do frontend.
 
 ### Documentação
 
 - [x] Ajustar o plano 13 (fornecedores) para o CNPJ alfanumérico e para reutilizar `cnpj.ts` (feito em 20/12/2026, antes da implementação).
-- [ ] Mover este plano para `temp-docs/history/` ao concluir.
+- [x] Aplicar a migração `1_customer_company` no banco de desenvolvimento. Nos demais bancos, ela entra no próximo `prisma migrate deploy`.
+- [x] Mover este plano para `temp-docs/history/` ao concluir.
+
+## Desvios da implementação (20/12/2026)
+
+- **Consulta do CNPJ no navegador**, e não pelo backend: decisão do usuário durante a implementação. Saíram do plano a rota `POST /customers/cnpj-lookup`, a tabela `cnpj_lookups`, as variáveis `MINHA_RECEITA_*`, o cliente `src/shared/minha-receita/` e os códigos `CNPJ_NOT_FOUND`, `CNPJ_LOOKUP_FAILED` e `CNPJ_LOOKUP_UNAVAILABLE`. A chave **Preencher pelo CNPJ** não tem mais o estado "indisponível no servidor".
+- **Código do IBGE não preenchido:** o DTO do endereço não aceita `ibgeCode`, e preenchê-lo exigiria mudar o contrato e a edição do endereço. Fica para quando o ViaCEP também o preencher.
+- **Busca por documento** só com termos sem espaços ("Ana 51" continua sendo nome).
+- **A chave "Preencher pelo CNPJ" só aparece no cadastro**: na edição, a consulta acharia o próprio cliente como repetido.
+- **Sem teste da migração de uma linha existente:** os testes de integração aplicam todas as migrações num banco vazio. A renomeação foi conferida no SQL.
+- **Letras vedadas no CNPJ alfanumérico:** não verificado na norma; o validador aceita A–Z.
+- **Interface testada pelo usuário até a consulta do CNPJ:** os ajustes de tela (selo ao lado do CNPJ, card da Receita no fim da seção, sem o aviso de campos pendentes, inscrição estadual em branco como isenta) vieram desses testes. O salvamento na tela não foi testado depois da migração.
 
 ## Fora do escopo
 
-- Usar a consulta do Minha Receita no cadastro de fornecedores (plano 13), que já pode reaproveitar `MinhaReceitaClient`.
-- Hospedar uma instância própria do Minha Receita, se o serviço público ficar lento ou limitar o uso (basta trocar `MINHA_RECEITA_BASE_URL`).
+- Usar a consulta do Minha Receita no cadastro de fornecedores (plano 13), que já pode reaproveitar `lib/minha-receita.ts`.
+- Hospedar uma instância própria do Minha Receita, se o serviço público ficar lento ou limitar o uso.
 - Contatos múltiplos por empresa (comprador, financeiro).
 
 ## Critério de conclusão

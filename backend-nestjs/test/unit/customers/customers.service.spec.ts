@@ -11,8 +11,9 @@ const customerId = '019a1234-5678-7000-8000-123456789001';
 const existingId = '019a1234-5678-7000-8000-123456789002';
 const session = { user: { id: 'user-1' } } as AuthSession;
 const input: CustomerInput = {
+  type: 'person',
   name: 'JOÃO DA SILVA',
-  cpf: '52998224725',
+  document: '52998224725',
   phone: '51996174061',
   email: null,
   birthDate: '1990-05-20',
@@ -20,10 +21,13 @@ const input: CustomerInput = {
 };
 const stored = {
   id: customerId,
+  type: 'person' as const,
   name: input.name,
-  cpf: input.cpf,
+  tradeName: null,
+  document: input.document,
   phone: input.phone,
   email: null,
+  stateRegistration: null,
   birthDate: new Date('1990-05-20'),
   createdAt: new Date('2026-01-01T10:00:00.000Z'),
   updatedAt: new Date('2026-02-01T12:00:00.000Z'),
@@ -31,13 +35,14 @@ const stored = {
   updatedBy: 'gone',
   address: null,
 };
-const cpfConflict = prismaError('P2002', 'Customer');
+const documentConflict = prismaError('P2002', 'Customer');
 
 function setup() {
   const repository = {
     list: vi.fn().mockResolvedValue({ rows: [], total: 0 }),
     findById: vi.fn().mockResolvedValue(stored),
-    findIdByCpf: vi.fn().mockResolvedValue(existingId),
+    findIdByDocument: vi.fn().mockResolvedValue(existingId),
+    findType: vi.fn().mockResolvedValue(null),
     create: vi.fn().mockResolvedValue(customerId),
     update: vi.fn().mockResolvedValue(customerId),
     softDelete: vi.fn().mockResolvedValue({ id: customerId }),
@@ -84,24 +89,24 @@ describe('CustomersService', () => {
     expect(ctx.repository.findUserNames).toHaveBeenCalledWith(['user-1', 'gone']);
   });
 
-  it('traduz o CPF repetido, inclusive em corrida, com o id do cliente existente', async () => {
-    ctx.repository.create.mockRejectedValue(cpfConflict);
+  it('traduz o documento repetido, inclusive em corrida, com o id do cliente existente', async () => {
+    ctx.repository.create.mockRejectedValue(documentConflict);
     const error = await ctx.service.create(input, session).catch((caught: unknown) => caught);
     expect(error).toBeInstanceOf(ConflictException);
     expect((error as ConflictException).getResponse()).toMatchObject({
-      code: 'CUSTOMER_CPF_TAKEN',
+      code: 'CUSTOMER_DOCUMENT_TAKEN',
       customerId: existingId,
     });
-    expect(ctx.repository.findIdByCpf).toHaveBeenCalledWith('org-test', input.cpf);
+    expect(ctx.repository.findIdByDocument).toHaveBeenCalledWith('org-test', input.document);
 
-    ctx.repository.update.mockRejectedValue(cpfConflict);
+    ctx.repository.update.mockRejectedValue(documentConflict);
     await expect(ctx.service.update(customerId, input, session)).rejects.toBeInstanceOf(
       ConflictException,
     );
   });
 
-  it('não confunde outras violações com o CPF repetido', async () => {
-    // Restrição única de outro modelo (o endereço), não o CPF do cliente.
+  it('não confunde outras violações com o documento repetido', async () => {
+    // Restrição única de outro modelo (o endereço), não o documento do cliente.
     const other = prismaError('P2002', 'CustomerAddress');
     ctx.repository.create.mockRejectedValue(other);
     await expect(ctx.service.create(input, session)).rejects.toBe(other);
@@ -138,5 +143,13 @@ describe('CustomersService', () => {
       ForbiddenException,
     );
     expect(ctx.repository.softDelete).not.toHaveBeenCalled();
+  });
+
+  it('recusa a troca de tipo na edição, distinguindo-a de cliente inexistente', async () => {
+    ctx.repository.update.mockResolvedValue(null);
+    ctx.repository.findType.mockResolvedValue('company');
+    await expect(ctx.service.update(customerId, input, session)).rejects.toMatchObject({
+      response: { code: 'CUSTOMER_TYPE_CHANGE' },
+    });
   });
 });

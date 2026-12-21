@@ -13,6 +13,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import {
+  ApiBadRequestResponse,
   ApiConflictResponse,
   ApiCookieAuth,
   ApiCreatedResponse,
@@ -34,7 +35,8 @@ import {
 } from './dto/customers.dto.js';
 import type { CustomerIdParams, CustomerInput, CustomerListQuery } from './dto/customers.dto.js';
 
-const cpfTaken = 'CPF já cadastrado nesta empresa (`CUSTOMER_CPF_TAKEN`, com `customerId`).';
+const documentTaken =
+  'CPF ou CNPJ já cadastrado nesta empresa (`CUSTOMER_DOCUMENT_TAKEN`, com `customerId`).';
 
 // Todas as rotas usam `Cache-Control: private, no-store`: as respostas têm dados pessoais.
 @ApiTags('Clientes')
@@ -68,7 +70,7 @@ export class CustomersController {
   @Post()
   @Header('Cache-Control', 'private, no-store')
   @ApiCreatedResponse({ standardSchema: customerResponseSchema })
-  @ApiConflictResponse({ description: cpfTaken })
+  @ApiConflictResponse({ description: documentTaken })
   create(
     @Body({ schema: customerInputSchema }) body: CustomerInput,
     @Session() session: AuthSession,
@@ -80,7 +82,8 @@ export class CustomersController {
   @Header('Cache-Control', 'private, no-store')
   @ApiOkResponse({ standardSchema: customerResponseSchema })
   @ApiNotFoundResponse({ description: 'Cliente não encontrado nesta empresa.' })
-  @ApiConflictResponse({ description: cpfTaken })
+  @ApiConflictResponse({ description: documentTaken })
+  @ApiBadRequestResponse({ description: 'Troca de tipo do cliente (`CUSTOMER_TYPE_CHANGE`).' })
   update(
     @Param({ schema: customerIdParamsSchema }) params: CustomerIdParams,
     @Body({ schema: customerInputSchema }) body: CustomerInput,

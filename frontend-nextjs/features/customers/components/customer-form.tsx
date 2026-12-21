@@ -4,9 +4,11 @@ import { useEffect, useState, type ComponentProps, type ReactNode } from "react"
 import { Controller, type UseFormReturn } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { useForm } from "react-hook-form"
-import { MapPin, Search, UserRound } from "lucide-react"
+import { CircleAlert, IdCard, Landmark, MapPin, Search } from "lucide-react"
 import { cn } from "cn"
+import { ConfirmDialog } from "@/components/confirm-dialog"
 import { AnimatedHeight } from "@/components/ui/animated-height"
+import { Badge } from "@/components/ui/badge"
 import { Checkbox } from "@/components/ui/checkbox"
 import {
   Field,
@@ -24,13 +26,27 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
-import { BRAZILIAN_STATES } from "@/lib/documents"
-import { maskCpf, maskPhone, maskZipCode, onlyDigits } from "@/lib/masks"
+import { Switch } from "@/components/ui/switch"
+import { Tabs, TabsList, TabsTab } from "@/components/ui/tabs"
+import { BRAZILIAN_STATES, normalizeCnpj } from "@/lib/documents"
+import {
+  formatDateOnly,
+  maskAnyPhone,
+  maskCnpj,
+  maskCpf,
+  maskPhone,
+  maskZipCode,
+  onlyDigits,
+} from "@/lib/masks"
+import type { CnpjLookup } from "@/lib/minha-receita"
+import { useCnpjAutofillPreference } from "../hooks/use-cnpj-autofill-preference"
+import { useCnpjLookup } from "../hooks/use-cnpj-lookup"
 import { useZipCodeLookup } from "../hooks/use-zip-code-lookup"
 import {
   customerFormSchema,
   emptyCustomerForm,
   type CustomerFormData,
+  type CustomerType,
 } from "../schemas"
 
 /** Duração do fade-out dos campos ao marcar Não informado, antes de removê-los. */
@@ -53,24 +69,74 @@ export function useCustomerForm(values?: CustomerFormData) {
   })
 }
 
+/** Campos que só valem num dos tipos e são limpos ao trocar o tipo. */
+const TYPE_FIELDS = [
+  "document",
+  "tradeName",
+  "stateRegistration",
+  "birthDate",
+] as const
+
 /**
  * Campos do cliente em duas seções, usados no modal de cadastro e edição. O
- * botão de envio fica no rodapé do modal, ligado pelo atributo `form`.
+ * botão de envio fica no rodapé do modal, ligado pelo atributo `form`. O tipo
+ * (pessoa física ou jurídica) é escolhido no canto da seção Dados e não muda
+ * na edição (`typeLocked`). No cadastro de pessoa jurídica, a chave
+ * "Preencher pelo CNPJ" consulta o Minha Receita ao sair do CNPJ.
  */
 export function CustomerForm({
   id,
   form,
   pending,
+  userId,
+  typeLocked,
   headingLevel = "h2",
   onSubmit,
+  onDocumentTaken,
 }: {
   id: string
   form: UseFormReturn<CustomerFormData>
   pending: boolean
+  /** Separa a preferência da chave "Preencher pelo CNPJ" por usuário. */
+  userId: string
+  /** Edição: o tipo aparece, mas não muda. */
+  typeLocked: boolean
   headingLevel?: "h2" | "h3"
   onSubmit: (values: CustomerFormData) => void
+  /** O CNPJ consultado já é cliente da empresa. */
+  onDocumentTaken: (customerId: string) => void
 }) {
   const { errors } = form.formState
+  const type = form.watch("type")
+  const company = type === "company"
+  const document = form.watch("document")
+  const [autofill, setAutofill] = useCnpjAutofillPreference(userId)
+  const cnpjLookup = useCnpjLookup(form, onDocumentTaken)
+  const lookupActive = company && !typeLocked && autofill
+  // O resumo vale enquanto o CNPJ do campo for o consultado.
+  const lookup =
+    lookupActive &&
+    cnpjLookup.result &&
+    normalizeCnpj(document) === cnpjLookup.result.company.cnpj
+      ? cnpjLookup.result
+      : null
+  const [pendingType, setPendingType] = useState<CustomerType | null>(null)
+
+  function applyType(next: CustomerType) {
+    form.setValue("type", next, { shouldDirty: true })
+    for (const name of TYPE_FIELDS)
+      form.setValue(name, "", { shouldDirty: true })
+    form.clearErrors([...TYPE_FIELDS, "name", "phone"])
+    cnpjLookup.reset()
+  }
+
+  function requestType(next: CustomerType) {
+    if (next === type || typeLocked) return
+    const values = form.getValues()
+    const filled = TYPE_FIELDS.some((name) => values[name].trim())
+    if (filled) setPendingType(next)
+    else applyType(next)
+  }
   const noAddress = form.watch("noAddress")
   const foreign = form.watch("address.foreign")
   const withoutNumber = form.watch("address.withoutNumber")
@@ -99,77 +165,271 @@ export function CustomerForm({
       id={id}
       noValidate
       aria-busy={pending}
-      className="grid gap-4 lg:grid-cols-[5fr_7fr]"
+      className="grid gap-4 lg:grid-cols-[6fr_7fr]"
       onSubmit={form.handleSubmit(onSubmit)}
     >
       <fieldset disabled={pending} className="contents">
         <SectionCard
-          icon={UserRound}
-          title="Dados pessoais"
-          description="Nome, CPF e celular são obrigatórios."
+          icon={IdCard}
+          title="Dados"
+          description={
+            company
+              ? "Razão social, CNPJ e telefone são obrigatórios."
+              : "Nome, CPF e celular são obrigatórios."
+          }
           headingLevel={headingLevel}
+          // O seletor fica sempre ao lado do título; quem quebra linha é a descrição.
+          actionInline
+          action={
+            <Tabs
+              value={type}
+              onValueChange={(next) => requestType(next as CustomerType)}
+            >
+              {/* Variante em pílula, diferente das abas sublinhadas do cabeçalho. */}
+              <TabsList variant="default" aria-label="Tipo de cliente">
+                {(
+                  [
+                    ["person", "Física"],
+                    ["company", "Jurídica"],
+                  ] as const
+                ).map(([value, label]) => (
+                  <TabsTab
+                    key={value}
+                    value={value}
+                    size="sm"
+                    className="my-0"
+                    disabled={typeLocked && value !== type}
+                  >
+                    {label}
+                  </TabsTab>
+                ))}
+              </TabsList>
+            </Tabs>
+          }
         >
-          <div className="grid gap-4 sm:grid-cols-2">
-            <TextField
-              className="sm:col-span-2"
-              id={field("name")}
-              label="Nome completo"
-              error={errors.name?.message}
-              autoComplete="name"
-              placeholder="Ex.: João da Silva"
-              {...form.register("name")}
-            />
-            <Controller
-              control={form.control}
-              name="cpf"
-              render={({ field: { onChange, ...rest }, fieldState }) => (
-                <TextField
-                  {...rest}
-                  id={field("cpf")}
-                  label="CPF"
-                  error={fieldState.error?.message}
-                  inputMode="numeric"
-                  autoComplete="off"
-                  placeholder="000.000.000-00"
-                  onChange={(event) => onChange(maskCpf(event.target.value))}
-                />
+          {/*
+            A altura acompanha a troca de tipo, e os campos do novo tipo entram
+            com fade (nova chave). A margem negativa com o padding evita que o
+            overflow-hidden da animação corte o anel de foco dos campos.
+          */}
+          <AnimatedHeight className="-m-1">
+            <div
+              key={type}
+              className="grid animate-in gap-4 p-1 duration-300 ease-out fade-in-0 motion-reduce:animate-none"
+            >
+              {company && !typeLocked && (
+                // No corpo, logo abaixo do subtítulo, como Não informado no endereço.
+                <label className="flex w-fit cursor-pointer items-center gap-2 text-sm font-medium">
+                  <Switch
+                    checked={autofill}
+                    onCheckedChange={(checked) => {
+                      setAutofill(checked)
+                      if (checked) void cnpjLookup.lookup()
+                      else cnpjLookup.reset()
+                    }}
+                  />
+                  Preencher pelo CNPJ
+                </label>
               )}
-            />
-            <Controller
-              control={form.control}
-              name="phone"
-              render={({ field: { onChange, ...rest }, fieldState }) => (
-                <TextField
-                  {...rest}
-                  id={field("phone")}
-                  label="Celular"
-                  error={fieldState.error?.message}
-                  type="tel"
-                  inputMode="numeric"
-                  autoComplete="tel-national"
-                  placeholder="(51) 9 9999-9999"
-                  onChange={(event) => onChange(maskPhone(event.target.value))}
-                />
+              {company ? (
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <Controller
+                    control={form.control}
+                    name="document"
+                    render={({
+                      field: { onChange, onBlur, ...rest },
+                      fieldState,
+                    }) => (
+                      <TextField
+                        {...rest}
+                        id={field("document")}
+                        label={
+                          <span className="flex items-center gap-2">
+                            CNPJ
+                            {lookup && (
+                              <RegistrationStatusBadge lookup={lookup} />
+                            )}
+                          </span>
+                        }
+                        error={fieldState.error?.message}
+                        description={
+                          lookupActive
+                            ? cnpjLookup.pending
+                              ? "Consultando a Receita…"
+                              : (cnpjLookup.notice ?? undefined)
+                            : undefined
+                        }
+                        autoComplete="off"
+                        autoCapitalize="characters"
+                        spellCheck={false}
+                        placeholder="00.000.000/0000-00"
+                        onChange={(event) =>
+                          onChange(maskCnpj(event.target.value))
+                        }
+                        onBlur={() => {
+                          onBlur()
+                          if (lookupActive) void cnpjLookup.lookup()
+                        }}
+                      />
+                    )}
+                  />
+                  <Controller
+                    control={form.control}
+                    name="stateRegistration"
+                    render={({ field: { onChange, ...rest }, fieldState }) => (
+                      <TextField
+                        {...rest}
+                        id={field("state-registration")}
+                        label="Inscrição estadual"
+                        error={fieldState.error?.message}
+                        // Em branco, a empresa é gravada como isenta.
+                        description={
+                          rest.value ? undefined : "Em branco: isenta."
+                        }
+                        inputMode="numeric"
+                        autoComplete="off"
+                        placeholder="ISENTO"
+                        onChange={(event) =>
+                          onChange(onlyDigits(event.target.value).slice(0, 14))
+                        }
+                      />
+                    )}
+                  />
+                  <TextField
+                    className="sm:col-span-2"
+                    id={field("name")}
+                    label="Razão social"
+                    error={errors.name?.message}
+                    autoComplete="organization"
+                    placeholder="Ex.: Auto Peças Silva Ltda"
+                    {...form.register("name")}
+                  />
+                  <TextField
+                    className="sm:col-span-2"
+                    id={field("trade-name")}
+                    label="Nome fantasia (opcional)"
+                    error={errors.tradeName?.message}
+                    {...form.register("tradeName")}
+                  />
+                  <Controller
+                    control={form.control}
+                    name="phone"
+                    render={({ field: { onChange, ...rest }, fieldState }) => (
+                      <TextField
+                        {...rest}
+                        id={field("phone")}
+                        label="Telefone"
+                        error={fieldState.error?.message}
+                        type="tel"
+                        inputMode="numeric"
+                        autoComplete="tel-national"
+                        placeholder="(51) 2121-6600"
+                        onChange={(event) =>
+                          onChange(maskAnyPhone(event.target.value))
+                        }
+                      />
+                    )}
+                  />
+                  <TextField
+                    id={field("email")}
+                    label="E-mail (opcional)"
+                    error={errors.email?.message}
+                    type="email"
+                    autoComplete="email"
+                    placeholder="contato@empresa.com"
+                    {...form.register("email")}
+                  />
+                  {lookup && (
+                    <ReceitaDetails className="sm:col-span-2" lookup={lookup} />
+                  )}
+                </div>
+              ) : (
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <TextField
+                    className="sm:col-span-2"
+                    id={field("name")}
+                    label="Nome completo"
+                    error={errors.name?.message}
+                    autoComplete="name"
+                    placeholder="Ex.: João da Silva"
+                    {...form.register("name")}
+                  />
+                  <Controller
+                    control={form.control}
+                    name="document"
+                    render={({ field: { onChange, ...rest }, fieldState }) => (
+                      <TextField
+                        {...rest}
+                        id={field("document")}
+                        label="CPF"
+                        error={fieldState.error?.message}
+                        inputMode="numeric"
+                        autoComplete="off"
+                        placeholder="000.000.000-00"
+                        onChange={(event) =>
+                          onChange(maskCpf(event.target.value))
+                        }
+                      />
+                    )}
+                  />
+                  <Controller
+                    control={form.control}
+                    name="phone"
+                    render={({ field: { onChange, ...rest }, fieldState }) => (
+                      <TextField
+                        {...rest}
+                        id={field("phone")}
+                        label="Celular"
+                        error={fieldState.error?.message}
+                        type="tel"
+                        inputMode="numeric"
+                        autoComplete="tel-national"
+                        placeholder="(51) 9 9999-9999"
+                        onChange={(event) =>
+                          onChange(maskPhone(event.target.value))
+                        }
+                      />
+                    )}
+                  />
+                  <TextField
+                    id={field("email")}
+                    label="E-mail (opcional)"
+                    error={errors.email?.message}
+                    type="email"
+                    autoComplete="email"
+                    placeholder="cliente@exemplo.com"
+                    {...form.register("email")}
+                  />
+                  <TextField
+                    id={field("birth-date")}
+                    label="Data de nascimento (opcional)"
+                    error={errors.birthDate?.message}
+                    type="date"
+                    min="1900-01-01"
+                    {...form.register("birthDate")}
+                  />
+                </div>
               )}
-            />
-            <TextField
-              id={field("email")}
-              label="E-mail (opcional)"
-              error={errors.email?.message}
-              type="email"
-              autoComplete="email"
-              placeholder="cliente@exemplo.com"
-              {...form.register("email")}
-            />
-            <TextField
-              id={field("birth-date")}
-              label="Data de nascimento (opcional)"
-              error={errors.birthDate?.message}
-              type="date"
-              min="1900-01-01"
-              {...form.register("birthDate")}
-            />
-          </div>
+            </div>
+          </AnimatedHeight>
+          <ConfirmDialog
+            open={pendingType !== null}
+            icon={CircleAlert}
+            tone="warning"
+            title={
+              pendingType === "company"
+                ? "Mudar para pessoa jurídica?"
+                : "Mudar para pessoa física?"
+            }
+            description="O documento, a data de nascimento, o nome fantasia e a inscrição estadual preenchidos serão apagados, porque não valem no outro tipo. Nome, contato e endereço são mantidos."
+            confirmLabel="Mudar o tipo"
+            cancelLabel="Manter"
+            onCancel={() => setPendingType(null)}
+            onConfirm={() => {
+              if (pendingType) applyType(pendingType)
+              setPendingType(null)
+            }}
+          />
         </SectionCard>
 
         <SectionCard
@@ -467,6 +727,82 @@ export function CustomerForm({
         </SectionCard>
       </fieldset>
     </form>
+  )
+}
+
+/** Situação cadastral na Receita, ao lado do rótulo do CNPJ consultado. */
+function RegistrationStatusBadge({
+  lookup: { company },
+}: {
+  lookup: CnpjLookup
+}) {
+  const { description, date } = company.registrationStatus
+  const active = description === "ATIVA"
+  return (
+    <Badge
+      // Menor que a linha do rótulo, para não empurrar o campo para baixo e
+      // manter o CNPJ alinhado à inscrição estadual.
+      className={cn(
+        "h-4 rounded px-1.5 py-0 text-[0.625rem] leading-none",
+        active
+          ? "border-emerald-600/20 bg-emerald-600/10 text-emerald-700 dark:text-emerald-400"
+          : "border-amber-600/25 bg-amber-500/10 text-amber-700 dark:text-amber-400"
+      )}
+    >
+      <span className="sr-only">Situação na Receita: </span>
+      {description ?? "Situação não informada"}
+      {!active && date ? ` desde ${formatDateOnly(date)}` : ""}
+    </Badge>
+  )
+}
+
+/**
+ * Demais dados da consulta do CNPJ, no fim da seção: aviso de empresa não
+ * ativa, natureza jurídica e atividade principal.
+ */
+function ReceitaDetails({
+  lookup: { company },
+  className,
+}: {
+  lookup: CnpjLookup
+  className?: string
+}) {
+  const active = company.registrationStatus.description === "ATIVA"
+  return (
+    <div
+      className={cn(
+        "grid gap-2 rounded-md border bg-muted/40 p-3 text-sm",
+        className
+      )}
+      aria-live="polite"
+    >
+      <p className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+        <Landmark className="size-3.5" aria-hidden="true" />
+        Dados da Receita Federal
+      </p>
+      {!active && (
+        <p className="text-amber-700 dark:text-amber-400">
+          A empresa não está ativa na Receita. Confira antes de cadastrar.
+        </p>
+      )}
+      <dl className="grid gap-1">
+        {company.legalNature && (
+          <div>
+            <dt className="sr-only">Natureza jurídica</dt>
+            <dd>{company.legalNature}</dd>
+          </div>
+        )}
+        {company.mainActivity && (
+          <div>
+            <dt className="sr-only">Atividade principal</dt>
+            <dd className="text-muted-foreground">{company.mainActivity}</dd>
+          </div>
+        )}
+      </dl>
+      <p className="text-xs text-muted-foreground">
+        Campos já preenchidos não foram alterados.
+      </p>
+    </div>
   )
 }
 

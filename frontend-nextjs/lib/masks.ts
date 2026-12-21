@@ -50,6 +50,56 @@ export function formatPhone(phone: string) {
   return /^\d{11}$/.test(phone) ? maskPhone(phone) : phone
 }
 
+/**
+ * Máscara progressiva do CNPJ, numérico ou alfanumérico: `AA.AAA.AAA/AAAA-00`.
+ * Letras passam para maiúsculas; os 2 verificadores aceitam só dígitos.
+ */
+export function maskCnpj(value: string) {
+  const chars = value.toUpperCase().replace(/[^A-Z0-9]/g, "")
+  const base = chars.slice(0, 12)
+  const check = chars.slice(12).replace(/\D/g, "").slice(0, 2)
+  const parts = [
+    base.slice(0, 2),
+    base.slice(2, 5),
+    base.slice(5, 8),
+    base.slice(8, 12),
+    check,
+  ]
+  let masked = parts[0]
+  if (parts[1]) masked += `.${parts[1]}`
+  if (parts[2]) masked += `.${parts[2]}`
+  if (parts[3]) masked += `/${parts[3]}`
+  if (parts[4]) masked += `-${parts[4]}`
+  return masked
+}
+
+/** CNPJ gravado (14 caracteres) para exibição; outro valor volta como veio. */
+export function formatCnpj(cnpj: string) {
+  return /^[A-Z0-9]{12}\d{2}$/.test(cnpj) ? maskCnpj(cnpj) : cnpj
+}
+
+/** CPF ou CNPJ gravado, formatado conforme o tipo do cliente. */
+export function formatDocument(type: "person" | "company", document: string) {
+  return type === "company" ? formatCnpj(document) : formatCpf(document)
+}
+
+/**
+ * Máscara progressiva de telefone fixo ou celular: `(51) 2121-6600` até 10
+ * dígitos e `(51) 9 9617-4061` com 11.
+ */
+export function maskAnyPhone(value: string) {
+  const digits = onlyDigits(value).slice(0, 11)
+  if (digits.length === 11) return maskPhone(digits)
+  if (digits.length <= 2) return digits.length ? `(${digits}` : ""
+  const rest = digits.slice(2)
+  return `(${digits.slice(0, 2)}) ${rest.slice(0, 4)}${rest.length > 4 ? `-${rest.slice(4)}` : ""}`
+}
+
+/** Telefone gravado (10 ou 11 dígitos) para exibição; outro valor volta como veio. */
+export function formatAnyPhone(phone: string) {
+  return /^\d{10,11}$/.test(phone) ? maskAnyPhone(phone) : phone
+}
+
 /** Máscara progressiva do CEP durante a digitação: `00000-000`. */
 export function maskZipCode(value: string) {
   const digits = onlyDigits(value).slice(0, 8)

@@ -54,7 +54,7 @@ As rotas do Better Auth (`/api/auth/*`) não entram neste arquivo.
 
 - Schema em vários arquivos em `prisma/schema/` (um por domínio), configuração em `prisma.config.ts` e migrações em `prisma/migrations/`. O cliente é gerado em `src/generated/prisma/` (ignorado pelo Git) no `pnpm install` e por `pnpm prisma:generate`.
 - A aplicação acessa o banco pelo `PrismaService` (driver adapter `@prisma/adapter-pg`). IDs são UUIDv7 gerados pelo Prisma (`@default(uuid(7))`); papéis, ações de auditoria e situação das imagens são enums do PostgreSQL.
-- Restrições que o schema do Prisma não expressa ficam só nas migrações: as `check` de formato (CPF, celular, CEP, UF, número), de metadados das imagens prontas e de taxas não vazias. `pnpm test:integration` confere cada uma num PostgreSQL real, assim como o índice único parcial do CPF e a chave estrangeira composta entre bandeira e provedor da mesma empresa, declarados no schema.
+- Restrições que o schema do Prisma não expressa ficam só nas migrações: as `check` de formato (CPF ou CNPJ e telefone conforme o tipo do cliente, inscrição estadual, CEP, UF, número), de metadados das imagens prontas e de taxas não vazias. `pnpm test:integration` confere cada uma num PostgreSQL real, assim como o índice único parcial do documento do cliente e a chave estrangeira composta entre bandeira e provedor da mesma empresa, declarados no schema.
 - Regras que dependem de outras linhas (último proprietário, último superusuário, exclusão de conta, reordenação de bandeiras e seeds) rodam em transação `Serializable`, repetida até três vezes em conflito (`runSerializable`, `src/shared/database/transactions.ts`).
 
 ### Linha de base `0_init`
@@ -207,22 +207,22 @@ Percentuais são strings com duas casas, de `0.00` a `99.99`. Não envie `organi
 
 ## Clientes
 
-Cadastro por empresa: `customers` (nome, CPF, celular, e-mail e data de nascimento opcionais) e `customer_addresses` (no máximo um endereço por cliente, removido junto com ele; no Brasil ou no exterior). Qualquer membro busca, cadastra e edita; só owner/admin excluem.
+Cadastro por empresa: `customers`, pessoa física (`type: 'person'`: nome, CPF, celular, e-mail e data de nascimento opcionais) ou jurídica (`type: 'company'`: razão social, CNPJ, telefone fixo ou celular, nome fantasia, inscrição estadual e e-mail opcionais), e `customer_addresses` (no máximo um endereço por cliente, removido junto com ele; no Brasil ou no exterior). Qualquer membro busca, cadastra e edita; só owner/admin excluem.
 
 | Método | Rota             | Uso                                                                   |
 | ------ | ---------------- | --------------------------------------------------------------------- |
 | GET    | `/customers`     | Busca paginada `?search=&page=` (20 por página, `page` a partir de 0) |
 | GET    | `/customers/:id` | Detalhe com endereço, datas e autores                                 |
-| POST   | `/customers`     | Cadastra                                                              |
-| PATCH  | `/customers/:id` | Edita o cliente e substitui o endereço (`address: null` o remove)     |
+| POST   | `/customers`     | Cadastra (corpo discriminado por `type`)                              |
+| PATCH  | `/customers/:id` | Edita o cliente e substitui o endereço (`address: null` o remove); não troca o tipo (`400 CUSTOMER_TYPE_CHANGE`) |
 | DELETE | `/customers/:id` | Exclusão lógica (204), só owner/admin                                 |
 
-- **Normalização:** o DTO grava o nome em maiúsculas (`pt-BR`, com acentos) e CPF, celular e CEP só com dígitos, aceitando a entrada com máscara. O banco confirma o formato com `check`.
-- **Validação:** CPF pelos dígitos verificadores (`src/shared/validation/cpf.ts`, sem sequências repetidas); só celular brasileiro com DDD válido e 9 na frente; UF da lista das 27; data de nascimento entre 1900 e hoje no fuso de São Paulo. O e-mail é opcional e pode repetir. O endereço vem completo ou nulo (não informado), e `number: null` indica "sem número".
+- **Normalização:** o DTO grava nome, razão social e nome fantasia em maiúsculas (`pt-BR`, com acentos); CPF, telefone, CEP e inscrição estadual só com dígitos (a inscrição vazia, nula ou ausente vira `ISENTO`, obrigatória na pessoa jurídica); e o CNPJ só com letras maiúsculas e dígitos, aceitando a entrada com máscara. O banco confirma o formato com `check` (`customers_type_check` e `customers_state_registration_check`). Os campos que não valem no tipo ficam nulos.
+- **Validação:** CPF pelos dígitos verificadores (`src/shared/validation/cpf.ts`, sem sequências repetidas); CNPJ numérico ou alfanumérico (IN RFB 2.229/2024) pelos verificadores calculados com o código ASCII menos 48 (`src/shared/validation/cnpj.ts`); na pessoa física, só celular brasileiro com DDD válido e 9 na frente; na jurídica, também fixo de 10 dígitos; UF da lista das 27; data de nascimento entre 1900 e hoje no fuso de São Paulo. O e-mail é opcional e pode repetir. O endereço vem completo ou nulo (não informado), e `number: null` indica "sem número".
 - **Endereço no exterior:** `country` preenchido indica endereço fora do Brasil; aí código postal (texto livre), bairro e estado/província são opcionais. Com `country` nulo ou ausente, CEP, bairro e UF são obrigatórios. A CHECK `customer_addresses_location_check` garante as duas regras no banco.
-- **CPF único por empresa** entre os clientes não excluídos (índice parcial). A repetição, inclusive em corrida, devolve `409` com `code: 'CUSTOMER_CPF_TAKEN'` e o `customerId` existente.
-- **Busca por "contém":** ignora acentos e caixa. O nome é procurado em `search_name` (nome sem acentos e em minúsculas, gravado pela aplicação junto com o nome) e o e-mail com `contains` sem diferenciar caixa. Um termo só com dígitos e pontuação também procura no CPF e no celular. `%`, `_` e `\` valem como texto.
-- **Exclusão lógica** (`deleted_at`/`deleted_by`): as futuras ordens de serviço vão referenciar o cliente. O excluído some das rotas, e o CPF fica livre para novo cadastro.
+- **CPF/CNPJ único por empresa** entre os clientes não excluídos (índice parcial em `document`). A repetição, inclusive em corrida, devolve `409` com `code: 'CUSTOMER_DOCUMENT_TAKEN'` e o `customerId` existente.
+- **Busca por "contém":** ignora acentos e caixa. O nome é procurado em `search_name` (nome e nome fantasia sem acentos e em minúsculas, gravado pela aplicação) e o e-mail com `contains` sem diferenciar caixa. Um termo sem espaços, com ao menos 3 letras ou dígitos e algum dígito, também procura no documento, reduzido a letras maiúsculas e dígitos ("12.abc" procura "12ABC"); um termo só com dígitos e pontuação procura também no telefone. `%`, `_` e `\` valem como texto.
+- **Exclusão lógica** (`deleted_at`/`deleted_by`): as futuras ordens de serviço vão referenciar o cliente. O excluído some das rotas, e o CPF ou CNPJ fica livre para novo cadastro.
 - **Dados pessoais:** todas as rotas respondem com `Cache-Control: private, no-store`, e os dados não vão para logs nem para a auditoria.
 
 ## Seeds

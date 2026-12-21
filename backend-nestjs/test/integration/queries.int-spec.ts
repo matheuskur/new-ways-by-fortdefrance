@@ -13,9 +13,10 @@ const superusers = new SuperuserRepository(prisma);
 afterAll(() => prisma.$disconnect());
 beforeEach(() => clearDatabase(prisma));
 
-const person = (name: string, cpf: string, email: string | null = null) => ({
+const person = (name: string, document: string, email: string | null = null) => ({
+  type: 'person' as const,
   name,
-  cpf,
+  document,
   phone: '51996174061',
   email,
   birthDate: null,
@@ -58,10 +59,29 @@ describe('busca de clientes', () => {
     expect(await names('(51) 99617')).toHaveLength(3);
   });
 
+  it('acha pessoa jurídica pelo nome fantasia e pelo CNPJ alfanumérico em minúsculas', async () => {
+    await customers.create(
+      organizationId,
+      {
+        type: 'company',
+        name: 'MARISETE DE OLIVEIRA KUR',
+        document: '12ABC34501DE35',
+        tradeName: 'FORT DE FRANCE',
+        stateRegistration: 'ISENTO',
+        phone: '5121216600',
+        email: null,
+        address: null,
+      },
+      'u',
+    );
+    await expect(names('fort de france')).resolves.toEqual(['MARISETE DE OLIVEIRA KUR']);
+    await expect(names('12.abc.345')).resolves.toEqual(['MARISETE DE OLIVEIRA KUR']);
+  });
+
   it('não lista excluídos nem clientes de outra empresa', async () => {
     const other = await createUserAndOrganization(prisma);
     await customers.create(other.organization.id, person('JOÃO OUTRO', '52998224725'), 'u');
-    const id = await customers.findIdByCpf(organizationId, '11144477735');
+    const id = await customers.findIdByDocument(organizationId, '11144477735');
     await customers.softDelete(organizationId, id!, 'u');
     await expect(names('')).resolves.toEqual(['BRUNO', 'JOÃO CONCEIÇÃO']);
   });

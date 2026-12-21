@@ -9,7 +9,7 @@ import {
 import axios from "axios"
 import { getErrorCode } from "@/lib/api"
 import { mutationErrorToast } from "@/lib/mutation-error"
-import { cpfTakenSchema, type CustomerFormData } from "../schemas"
+import { documentTakenSchema, type CustomerFormData } from "../schemas"
 import {
   createCustomer,
   deleteCustomer,
@@ -45,15 +45,15 @@ export function useCustomer(
   })
 }
 
-/** Erro de CPF repetido, tratado pela tela com a opção de abrir o cliente existente. */
-export function isCpfTaken(error: unknown) {
-  return getErrorCode(error) === "CUSTOMER_CPF_TAKEN"
+/** Erro de CPF ou CNPJ repetido, tratado pela tela com a opção de abrir o cliente existente. */
+export function isDocumentTaken(error: unknown) {
+  return getErrorCode(error) === "CUSTOMER_DOCUMENT_TAKEN"
 }
 
-/** Cliente que já usa o CPF, informado no `409 CUSTOMER_CPF_TAKEN`. */
-export function cpfTakenCustomerId(error: unknown) {
+/** Cliente que já usa o CPF ou CNPJ, informado no `409 CUSTOMER_DOCUMENT_TAKEN`. */
+export function documentTakenCustomerId(error: unknown) {
   if (!axios.isAxiosError(error)) return null
-  const body = cpfTakenSchema.safeParse(error.response?.data)
+  const body = documentTakenSchema.safeParse(error.response?.data)
   return body.success ? body.data.customerId : null
 }
 
@@ -83,7 +83,7 @@ export function useSaveCustomer({ userId, organizationId }: CustomerScope) {
       })
     },
     onError: (error) => {
-      if (!isCpfTaken(error)) saveFailure(error)
+      if (!isDocumentTaken(error)) saveFailure(error)
     },
   })
 }

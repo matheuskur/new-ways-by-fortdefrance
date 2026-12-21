@@ -21,8 +21,9 @@ const address = {
   country: null,
 };
 const input: CustomerInput = {
+  type: 'person',
   name: 'JOÃO DA SILVA',
-  cpf: '52998224725',
+  document: '52998224725',
   phone: '51996174061',
   email: null,
   birthDate: '1990-05-01',
@@ -47,11 +48,32 @@ describe('busca de clientes', () => {
     });
   });
 
-  it('procura também no CPF e no celular quando o termo só tem dígitos e pontuação', () => {
+  it('procura também no documento e no telefone quando o termo só tem dígitos e pontuação', () => {
     expect(customerSearchFilter('(51) 9961').OR).toEqual(
-      expect.arrayContaining([{ cpf: { contains: '519961' } }, { phone: { contains: '519961' } }]),
+      expect.arrayContaining([{ phone: { contains: '519961' } }]),
+    );
+    expect(customerSearchFilter('529.982').OR).toEqual(
+      expect.arrayContaining([
+        { document: { contains: '529982' } },
+        { phone: { contains: '529982' } },
+      ]),
     );
     expect(customerSearchFilter('Ana 51').OR).toHaveLength(2);
+  });
+
+  it('procura o CNPJ alfanumérico em maiúsculas, sem pontuação', () => {
+    const filter = customerSearchFilter('12.abc.345');
+    expect(filter.OR).toEqual(expect.arrayContaining([{ document: { contains: '12ABC345' } }]));
+    // Com letras, não é telefone.
+    expect(filter.OR).toHaveLength(3);
+    // Sem dígito, é só texto (nome ou e-mail).
+    expect(customerSearchFilter('abcdef').OR).toHaveLength(2);
+    // Menos de 3 caracteres não procura no documento.
+    expect(customerSearchFilter('12').OR).toEqual([
+      expect.anything(),
+      expect.anything(),
+      { phone: { contains: '12' } },
+    ]);
   });
 
   it('não filtra sem termo', () => {
@@ -77,7 +99,8 @@ describe('CustomersRepository', () => {
 
     await repository.list(org, undefined, 0, 20);
     await repository.findById(org, customerId);
-    await repository.findIdByCpf(org, input.cpf);
+    await repository.findIdByDocument(org, input.document);
+    await repository.findType(org, customerId);
     await repository.update(org, customerId, input, 'u1');
     await repository.softDelete(org, customerId, 'u1');
 
@@ -87,7 +110,7 @@ describe('CustomersRepository', () => {
       ...mock.prisma.customer.findFirst.mock.calls,
       ...mock.prisma.customer.update.mock.calls,
     ];
-    expect(calls).toHaveLength(6);
+    expect(calls).toHaveLength(7);
     for (const [args] of calls) expect(args.where).toMatchObject(active);
   });
 
@@ -96,10 +119,12 @@ describe('CustomersRepository', () => {
 
     await expect(repository.create(org, input, 'u1')).resolves.toBe(customerId);
 
-    const { address: _address, ...customer } = input;
+    const { address: _address, birthDate: _birthDate, ...customer } = input;
     expect(mock.prisma.customer.create).toHaveBeenCalledWith({
       data: {
         ...customer,
+        tradeName: null,
+        stateRegistration: null,
         searchName: 'joao da silva',
         birthDate: new Date('1990-05-01'),
         organizationId: org,

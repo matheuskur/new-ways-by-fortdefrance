@@ -4,10 +4,10 @@ import { UserRoundSearch } from "lucide-react"
 import { ConfirmDialog } from "@/components/confirm-dialog"
 
 /**
- * Aviso de CPF já cadastrado na empresa, com a opção de abrir o cliente
- * existente.
+ * Aviso de CPF ou CNPJ já cadastrado na empresa, com a opção de abrir o
+ * cliente existente.
  */
-export function CpfTakenDialog({
+export function DocumentTakenDialog({
   owner,
   onCancel,
   onOpen,
@@ -22,8 +22,8 @@ export function CpfTakenDialog({
       open={owner !== undefined}
       icon={UserRoundSearch}
       tone="info"
-      title="CPF já cadastrado"
-      description="Já existe um cliente com este CPF nesta empresa. Abra o cadastro existente para conferir ou atualizar os dados. O que foi preenchido aqui será descartado."
+      title="CPF/CNPJ já cadastrado"
+      description="Já existe um cliente com este CPF/CNPJ nesta empresa. Abra o cadastro existente para conferir ou atualizar os dados. O que foi preenchido aqui será descartado."
       confirmLabel="Abrir cliente"
       cancelLabel="Voltar ao formulário"
       blockedReason={

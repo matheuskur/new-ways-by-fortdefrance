@@ -28,7 +28,7 @@ import {
   type CustomerScope,
 } from "@/features/customers/hooks/use-customers"
 import type { CustomerSummary } from "@/features/customers/schemas"
-import { formatCpf, formatPhone } from "@/lib/masks"
+import { formatAnyPhone, formatDocument } from "@/lib/masks"
 import { customersUrl, readCustomersUrl } from "./customers-url"
 
 const getId = (customer: CustomerSummary) => customer.id
@@ -83,22 +83,38 @@ export function CustomersPanel({
         id: "name",
         header: "Nome",
         cell: ({ row: { original } }) => (
-          <span className="font-medium">{original.name}</span>
+          <div className="grid">
+            <span className="flex items-center gap-2 font-medium">
+              {original.name}
+              {original.type === "company" && (
+                <Badge title="Pessoa jurídica">
+                  PJ<span className="sr-only"> (pessoa jurídica)</span>
+                </Badge>
+              )}
+            </span>
+            {original.tradeName && (
+              <span className="text-xs text-muted-foreground">
+                {original.tradeName}
+              </span>
+            )}
+          </div>
         ),
       },
       {
-        id: "cpf",
-        header: "CPF",
+        id: "document",
+        header: "CPF/CNPJ",
         cell: ({ row: { original } }) => (
-          <span className="whitespace-nowrap">{formatCpf(original.cpf)}</span>
+          <span className="whitespace-nowrap">
+            {formatDocument(original.type, original.document)}
+          </span>
         ),
       },
       {
         id: "phone",
-        header: "Celular",
+        header: "Telefone",
         cell: ({ row: { original } }) => (
           <span className="whitespace-nowrap">
-            {formatPhone(original.phone)}
+            {formatAnyPhone(original.phone)}
           </span>
         ),
       },
@@ -154,7 +170,7 @@ export function CustomersPanel({
     <SectionCard
       icon={Users}
       title="Clientes cadastrados"
-      description="Busque por parte do nome, do CPF, do celular ou do e-mail. Acentos são ignorados."
+      description="Busque por parte do nome, do nome fantasia, do CPF/CNPJ, do telefone ou do e-mail. Acentos são ignorados."
       className="flex-1"
       action={
         <Button onClick={() => openDialog()}>
@@ -196,7 +212,11 @@ export function CustomersPanel({
               data={data.customers}
               getRowId={getId}
               caption="Clientes da empresa"
-              columnClassNames={{ cpf: "w-px", phone: "w-px", actions: "w-px" }}
+              columnClassNames={{
+                document: "w-px",
+                phone: "w-px",
+                actions: "w-px",
+              }}
             />
             {data.total > data.pageSize && (
               <div className="flex flex-wrap items-center justify-between gap-3">
@@ -240,7 +260,8 @@ export function CustomersPanel({
         canDelete={canDelete}
         onSaved={(customer) => {
           // Depois do cadastro, a busca mostra o cliente criado.
-          if (!editing?.customerId) navigate({ search: customer.cpf, page: 0 })
+          if (!editing?.customerId)
+            navigate({ search: customer.document, page: 0 })
         }}
         onOpenCustomer={(customerId) => setEditing({ customerId })}
         onClose={closeDialog}
@@ -250,7 +271,7 @@ export function CustomersPanel({
         open={removing !== null}
         icon={Trash2}
         title="Excluir cliente?"
-        description={`${removing?.name ?? "O cliente"} deixará de aparecer na busca. O cadastro fica guardado para o histórico, e o CPF poderá ser cadastrado de novo.`}
+        description={`${removing?.name ?? "O cliente"} deixará de aparecer na busca. O cadastro fica guardado para o histórico, e o ${removing?.type === "company" ? "CNPJ" : "CPF"} poderá ser cadastrado de novo.`}
         confirmLabel="Excluir cliente"
         pendingLabel="Excluindo…"
         pending={removal.isPending}
@@ -296,7 +317,7 @@ function SearchForm({
         type="search"
         value={value}
         onChange={(event) => setValue(event.target.value)}
-        placeholder="Nome, CPF, celular ou e-mail"
+        placeholder="Nome, CPF/CNPJ, telefone ou e-mail"
         maxLength={200}
         autoComplete="off"
       />
