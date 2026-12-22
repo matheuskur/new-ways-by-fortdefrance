@@ -1,4 +1,4 @@
-import { Roboto } from "next/font/google"
+import { DM_Sans } from "next/font/google"
 import { Suspense } from "react"
 
 import "./globals.css"
@@ -9,7 +9,7 @@ import { cn } from "@/lib/utils"
 import { SessionMonitor } from "@/features/session/components/session-monitor"
 import { SessionNotice } from "@/features/session/components/session-notice"
 
-const roboto = Roboto({ subsets: ["latin"], variable: "--font-roboto" })
+const dmSans = DM_Sans({ subsets: ["latin"], variable: "--font-dm-sans" })
 
 export default function RootLayout({
   children,
@@ -19,7 +19,7 @@ export default function RootLayout({
   return (
     <html
       lang="pt-br"
-      className={cn("antialiased", "font-sans", roboto.variable)}
+      className={cn("antialiased", "font-sans", dmSans.variable)}
     >
       <body className="relative">
         <TooltipProvider>
