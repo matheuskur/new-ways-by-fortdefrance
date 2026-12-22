@@ -740,14 +740,10 @@ function RegistrationStatusBadge({
   const active = description === "ATIVA"
   return (
     <Badge
+      variant={active ? "success" : "warning"}
       // Menor que a linha do rótulo, para não empurrar o campo para baixo e
       // manter o CNPJ alinhado à inscrição estadual.
-      className={cn(
-        "h-4 rounded px-1.5 py-0 text-[0.625rem] leading-none",
-        active
-          ? "border-emerald-600/20 bg-emerald-600/10 text-emerald-700 dark:text-emerald-400"
-          : "border-amber-600/25 bg-amber-500/10 text-amber-700 dark:text-amber-400"
-      )}
+      className="h-4 rounded px-1.5 py-0 text-[0.6875rem] leading-none font-semibold"
     >
       <span className="sr-only">Situação na Receita: </span>
       {description ?? "Situação não informada"}
@@ -781,7 +777,7 @@ function ReceitaDetails({
         Dados da Receita Federal
       </p>
       {!active && (
-        <p className="text-amber-700 dark:text-amber-400">
+        <p className="text-amber-800">
           A empresa não está ativa na Receita. Confira antes de cadastrar.
         </p>
       )}

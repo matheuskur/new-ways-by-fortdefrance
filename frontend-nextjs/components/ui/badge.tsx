@@ -8,9 +8,12 @@ const badgeVariants = cva(
     variants: {
       variant: {
         /** Destaque da marca, para status ou papel de destaque. */
-        brand: "border-primary/15 bg-primary/5 text-primary/80",
+        brand: "tone-brand",
         /** Informação auxiliar, como contadores e rótulos neutros. */
         neutral: "border-border bg-muted/40 text-muted-foreground",
+        success: "tone-success",
+        warning: "tone-warning",
+        info: "tone-info",
       },
       size: {
         sm: "px-2.5 py-1 text-xs",

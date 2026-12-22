@@ -185,6 +185,36 @@
   }
 }
 
+/*
+ * Tons para selos e avisos coloridos: fundo claro sólido, borda visível e
+ * texto escuro (900), legível em letra pequena.
+ */
+@utility tone-brand {
+  background-color: var(--color-red-50);
+  border-color: var(--color-red-200);
+  color: var(--color-red-800);
+}
+@utility tone-success {
+  background-color: var(--color-emerald-50);
+  border-color: var(--color-emerald-300);
+  color: var(--color-emerald-900);
+}
+@utility tone-warning {
+  background-color: var(--color-amber-50);
+  border-color: var(--color-amber-300);
+  color: var(--color-amber-900);
+}
+@utility tone-info {
+  background-color: var(--color-blue-50);
+  border-color: var(--color-blue-300);
+  color: var(--color-blue-900);
+}
+@utility tone-danger {
+  background-color: var(--color-red-50);
+  border-color: var(--color-red-300);
+  color: var(--color-red-900);
+}
+
 @layer base {
   * {
     @apply border-border outline-ring/50;

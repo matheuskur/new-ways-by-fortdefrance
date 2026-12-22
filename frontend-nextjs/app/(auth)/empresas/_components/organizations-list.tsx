@@ -26,18 +26,17 @@ const roleBadges = [
   {
     role: "owner",
     label: "Proprietário",
-    color: "border-primary/15 bg-primary/5 text-primary/80",
+    color: "tone-brand",
   },
   {
     role: "admin",
     label: "Administrador",
-    color:
-      "border-amber-500/20 bg-amber-500/10 text-amber-700 dark:text-amber-400",
+    color: "tone-warning",
   },
   {
     role: "member",
     label: "Membro",
-    color: "border-blue-500/20 bg-blue-500/10 text-blue-700 dark:text-blue-400",
+    color: "tone-info",
   },
 ]
 
@@ -134,7 +133,7 @@ export function OrganizationsList({
                           .map(({ role, label, color }) => (
                             <span
                               key={role}
-                              className={`inline-flex h-4 w-fit items-center rounded border px-1.5 text-[10px] leading-none font-medium ${color}`}
+                              className={`inline-flex h-4 w-fit items-center rounded border px-1.5 text-[11px] leading-none font-semibold ${color}`}
                             >
                               {label}
                             </span>

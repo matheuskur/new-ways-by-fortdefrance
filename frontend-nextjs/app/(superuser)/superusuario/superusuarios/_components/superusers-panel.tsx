@@ -76,7 +76,7 @@ export function SuperusersPanel({ userId }: { userId: string }) {
               </span>
             </div>
           ) : (
-            <Badge className="border-warning/40 bg-warning/10 text-amber-700">
+            <Badge variant="warning">
               <ShieldAlert aria-hidden="true" />
               Sem registro de concessão
             </Badge>
@@ -146,7 +146,7 @@ export function SuperusersPanel({ userId }: { userId: string }) {
           {unrecorded > 0 && (
             <p
               role="status"
-              className="flex items-center gap-2 text-sm font-medium text-amber-700"
+              className="flex items-center gap-2 text-sm font-medium text-amber-800"
             >
               <ShieldAlert className="size-4" aria-hidden="true" />
               {unrecorded === 1

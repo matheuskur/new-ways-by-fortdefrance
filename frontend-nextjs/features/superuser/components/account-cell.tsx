@@ -21,7 +21,7 @@ export function AccountCell({
       <span className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
         <span className="truncate">{email}</span>
         {!emailVerified && (
-          <Badge className="border-warning/30 bg-warning/10 px-1.5 py-0 text-amber-700">
+          <Badge variant="warning" className="px-1.5 py-0">
             E-mail não confirmado
           </Badge>
         )}

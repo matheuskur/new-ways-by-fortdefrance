@@ -85,7 +85,7 @@ export function GrantSuperuserDialog({
               errors={[errors.email]}
             />
           </Field>
-          <p className="flex gap-2 rounded-md border border-warning/40 bg-warning/10 p-3 text-sm text-amber-800">
+          <p className="flex gap-2 rounded-md border tone-warning p-3 text-sm">
             <TriangleAlert
               className="mt-0.5 size-4 shrink-0"
               aria-hidden="true"
