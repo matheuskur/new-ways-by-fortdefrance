@@ -39,7 +39,8 @@ const colors = {
   border: '#e5e5e5',
   card: '#ffffff',
 };
-const font = "Roboto, 'Helvetica Neue', Helvetica, Arial, sans-serif";
+// Fontes que todo cliente de e-mail tem: sem fonte web.
+const font = 'Helvetica, Arial, sans-serif';
 const brandFont = 'Arial, Helvetica, sans-serif';
 
 function assertHttpUrl(url: string) {
