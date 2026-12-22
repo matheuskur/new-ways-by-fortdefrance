@@ -4,7 +4,15 @@ import { useEffect, useState, type ComponentProps, type ReactNode } from "react"
 import { Controller, type UseFormReturn } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { useForm } from "react-hook-form"
-import { CircleAlert, IdCard, Landmark, MapPin, Search } from "lucide-react"
+import {
+  Building2,
+  CircleAlert,
+  IdCard,
+  Landmark,
+  MapPin,
+  Search,
+  User,
+} from "lucide-react"
 import { cn } from "cn"
 import { ConfirmDialog } from "@/components/confirm-dialog"
 import { AnimatedHeight } from "@/components/ui/animated-height"
@@ -189,10 +197,10 @@ export function CustomerForm({
               <TabsList variant="default" aria-label="Tipo de cliente">
                 {(
                   [
-                    ["person", "Física"],
-                    ["company", "Jurídica"],
+                    ["person", "Física", User],
+                    ["company", "Jurídica", Building2],
                   ] as const
-                ).map(([value, label]) => (
+                ).map(([value, label, Icon]) => (
                   <TabsTab
                     key={value}
                     value={value}
@@ -200,6 +208,7 @@ export function CustomerForm({
                     className="my-0"
                     disabled={typeLocked && value !== type}
                   >
+                    <Icon aria-hidden="true" />
                     {label}
                   </TabsTab>
                 ))}
